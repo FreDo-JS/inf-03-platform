@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import type { Options as MarkdownOptions } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Portal } from "@/components/shell/Portal";
 import { getBrowserSupabase } from "@/lib/supabase/client";
@@ -98,12 +99,45 @@ export function TheoryModal({ subtopicId, title, onClose }: Props) {
   );
 }
 
+/**
+ * Kolorowanie składni (highlight.js przez rehype-highlight, kolory TokyoNight
+ * w globals.css). Ładowane leniwie, żeby nie obciążać mapy nauki — do czasu
+ * wczytania kod wyświetla się bez kolorów. Wynik to drzewo elementów Reacta
+ * (span z klasami), nie surowy HTML, więc nic nie omija zabezpieczeń Markdownu.
+ * Bloki bez języka zostają bez kolorów (detect: false), a języki spoza
+ * zestawu highlight.js wymieniamy w plainText, żeby nie sypały ostrzeżeniami.
+ */
+type PluggableList = NonNullable<MarkdownOptions["rehypePlugins"]>;
+let highlightPlugins: PluggableList | null = null;
+
+function useHighlightPlugins(): PluggableList {
+  const [plugins, setPlugins] = useState<PluggableList>(highlightPlugins ?? []);
+  useEffect(() => {
+    if (highlightPlugins) return;
+    let cancelled = false;
+    void import("rehype-highlight")
+      .then((m) => {
+        highlightPlugins = [[m.default, { detect: false, plainText: ["text", "txt", "http", "gherkin"] }]];
+        if (!cancelled) setPlugins(highlightPlugins);
+      })
+      .catch(() => {
+        // brak kolorów to nie błąd — treść jest czytelna i bez nich
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return plugins;
+}
+
 /** Treść teorii: Markdown bez surowego HTML-a, linki tylko http/https, bez obrazków z zewnątrz. */
 export function TheoryMarkdown({ content }: { content: string }) {
+  const rehypePlugins = useHighlightPlugins();
   return (
     <div className="prose-inf03 prose-teoria">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        rehypePlugins={rehypePlugins}
         components={{
           a: ({ href, children }) => {
             const safe = safeLinkUrl(href);

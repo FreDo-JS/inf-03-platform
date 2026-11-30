@@ -148,6 +148,55 @@ body {
   margin: 0.8rem 0;
 }
 .prose-inf03 pre code { background: none; padding: 0; }
+
+/*
+ * Kolorowanie składni w blokach kodu (rehype-highlight / highlight.js),
+ * paleta TokyoNight (Night). Klasy hljs-* nadaje highlight.js.
+ */
+.prose-inf03 pre:has(> code.hljs) { background: #1a1b26; border-color: #292e42; }
+.prose-inf03 code.hljs { color: #c0caf5; }
+.hljs-comment,
+.hljs-quote { color: #565f89; font-style: italic; }
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-doctag { color: #bb9af7; }
+.hljs-string,
+.hljs-selector-class,
+.hljs-addition { color: #9ece6a; }
+.hljs-regexp { color: #b4f9f8; }
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet { color: #ff9e64; }
+.hljs-title,
+.hljs-title.function_,
+.hljs-section { color: #7aa2f7; }
+.hljs-title.class_,
+.hljs-title.class_.inherited__,
+.hljs-type { color: #2ac3de; }
+.hljs-built_in { color: #7dcfff; }
+.hljs-meta,
+.hljs-meta .hljs-keyword { color: #7dcfff; }
+.hljs-meta .hljs-string { color: #9ece6a; }
+.hljs-tag { color: #89ddff; }
+.hljs-name,
+.hljs-deletion,
+.hljs-selector-id { color: #f7768e; }
+.hljs-attr,
+.hljs-attribute,
+.hljs-property { color: #73daca; }
+.hljs-selector-attr,
+.hljs-selector-pseudo,
+.hljs-template-tag,
+.hljs-template-variable { color: #bb9af7; }
+.hljs-variable,
+.hljs-params,
+.hljs-subst { color: #c0caf5; }
+.hljs-variable.language_ { color: #f7768e; }
+.hljs-operator,
+.hljs-punctuation { color: #89ddff; }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }
 .prose-inf03 a { color: #2de2c1; text-decoration: underline; }
 .prose-inf03 table { width: 100%; border-collapse: collapse; margin: 0.8rem 0; font-size: 0.9em; }
 .prose-inf03 th,
