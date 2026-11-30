@@ -151,12 +151,12 @@ export function IdeWorkspace({
         {leftTab === "tests" ? (
           practice.panel
         ) : (
-          <TaskSheet markdown={state.task.content_md} title={state.task.title} summary={state.task.summary} />
+          <TaskSheet text={state.task.content_md} title={state.task.title} summary={state.task.summary} />
         )}
       </div>
     </div>
   ) : (
-    <TaskSheet markdown={state.task.content_md} title={state.task.title} summary={state.task.summary} />
+    <TaskSheet text={state.task.content_md} title={state.task.title} summary={state.task.summary} />
   );
 
   const editorPanel = (

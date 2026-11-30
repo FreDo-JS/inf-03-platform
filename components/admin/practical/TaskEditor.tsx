@@ -297,14 +297,14 @@ export function TaskEditor({ task, onSaved, onCancel, onOpenAsStudent }: Props) 
 
       <div className="card p-4">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="font-semibold">Treść arkusza (Markdown)</h3>
+          <h3 className="font-semibold">Treść arkusza (tekst wyświetlany 1:1)</h3>
           <button type="button" className="btn-ghost btn-sm" onClick={() => setShowPreview((p) => !p)}>
             {showPreview ? "edytuj" : "podgląd"}
           </button>
         </div>
         {showPreview ? (
           <div className="mt-2 max-h-96 overflow-y-auto rounded-xl border border-line bg-bg/40">
-            <TaskSheet markdown={draft.content_md} />
+            <TaskSheet text={draft.content_md} />
           </div>
         ) : (
           <textarea
