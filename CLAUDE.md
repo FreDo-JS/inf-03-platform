@@ -57,6 +57,7 @@ CHECK-i i funkcje. **Każda zmiana w `supabase/*.sql` musi mieć pokrycie w `tes
 | `010_inf04.sql` | druga kwalifikacja: tabela `classes` (FK zamiast list w CHECK-ach), `qualification` w `categories` i `tests`, `create_test` z szóstym argumentem |
 | `011_inf04_seed.sql` | mapa INF.04: 12 kategorii, ponad 50 podtematów, materiały do C# i Reacta |
 | `012_progress_author.sql` | `progress.marked_by` stemplowane triggerem, `admins.display_name`, widok `teachers`, `set_my_display_name()`; naprawia rekurencyjną politykę odczytu `admins` z 008 |
+| `045_backend_node_express.sql` | temat 6 działu `inf04-web`: backend w **Node.js + Express** zamiast ASP.NET Core (tytuł, opis działu, linki, notatka). Id podtematu zostaje `inf04-backend-aspnet` (postęp jest do niego przypięty). **Plik generowany**: `node scripts/teoria/backend-node.mjs` z tego samego `.md` co 041; podmienia notatkę tylko, gdy to wciąż wersja o ASP.NET |
 | `044_teoria_sql.sql` | teoria do 12 podtematów działu `sql` (Bazy danych i SQL, INF.03.4) — plik generowany: `node scripts/teoria/generuj.mjs sql 044` |
 | `039`–`043` `_teoria_inf04_*.sql` | teoria do **wszystkich 120 podtematów INF.04** (15 działów): 039 — bhp, podstawy, projektowanie; 040 — oop, cpp, java; 041 — desktop, mobile, web; 042 — testowanie, jezyk, kompetencje, zespol, egzamin; 043 — ai. Pliki generowane z `scripts/teoria/inf04-*/` |
 | `038_praktyka_react_zadanie.sql` | zadanie „Lista zakupow (React)": 20 testów (53 pkt) + 3 kryteria (10 pkt); **plik generowany** z `scripts/praktyka/react-lista.mjs` |
@@ -599,7 +600,7 @@ i zegar, żeby usiadł kolejny uczeń. Link do wyniku kopiuje nauczyciel w zakł
 ## Po stronie użytkownika (wciąż otwarte)
 
 1. Wkleić `NEXT_PUBLIC_SUPABASE_ANON_KEY` do `.env.local` (przeze mnie skasowany).
-2. Wykonać migracje **003–044** w Supabase SQL Editor — nic z nich nie było testowane
+2. Wykonać migracje **003–045** w Supabase SQL Editor — nic z nich nie było testowane
    na prawdziwej bazie, tylko na PGlite.
 3. Dopisać konta nauczycieli do tabeli `admins` i wyłączyć publiczną rejestrację.
 

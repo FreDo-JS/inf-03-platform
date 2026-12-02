@@ -1,236 +1,284 @@
-**W skrócie:** **ASP.NET Core Web API** to framework .NET do budowy **backendu** — serwera, który udostępnia dane i logikę przez **REST API** (HTTP + JSON). Frontend (React, Angular, aplikacja mobilna) wysyła żądania, a API je obsługuje w **kontrolerach** (klasy z akcjami oznaczonymi `[HttpGet]`, `[HttpPost]`…) albo w lżejszym stylu **Minimal API** (`app.MapGet(...)`). Dane w bazie obsługuje zwykle **Entity Framework Core** (ORM). Żeby frontend z innego adresu (np. `localhost:3000`) mógł czytać odpowiedzi, API musi mieć skonfigurowany **CORS**.
+**W skrócie:** **Node.js** to środowisko uruchomieniowe, które wykonuje JavaScript **poza przeglądarką** — na serwerze. **Express** to najpopularniejsza biblioteka do budowy serwera WWW w Node.js: pozwala w kilku linijkach powiedzieć „na żądanie `GET /api/produkty` odpowiedz taką listą w JSON”. Tak powstaje **backend** — **REST API**, z którego korzysta frontend (React, Angular, aplikacja mobilna). Najważniejsze pojęcia: **trasa** (metoda HTTP + ścieżka), obiekty **`req`** (żądanie) i **`res`** (odpowiedź), **middleware** (funkcje, przez które po kolei przechodzi każde żądanie), **kody statusu** HTTP oraz **CORS**, bez którego React z innego portu nie odczyta odpowiedzi.
 
-## Tworzenie projektu
+## Pojęcia
+
+| Pojęcie | Co znaczy |
+|---|---|
+| **Node.js** | silnik JavaScriptu (V8) poza przeglądarką; ma dostęp do plików, sieci, procesów — nie ma `document` ani `window` |
+| **npm** | menedżer pakietów Node; `package.json` opisuje projekt i jego zależności, pakiety lądują w `node_modules` |
+| **Express** | biblioteka do serwerów HTTP: trasy, middleware, odpowiedzi JSON |
+| **trasa (route)** | metoda HTTP + ścieżka + funkcja obsługi, np. `app.get("/api/produkty", ...)` |
+| **`req`** | żądanie: `req.params` (z adresu `/:id`), `req.query` (po `?`), `req.body` (treść, np. JSON), `req.headers` |
+| **`res`** | odpowiedź: `res.json(...)`, `res.send(...)`, `res.status(404)`, `res.sendStatus(204)` |
+| **middleware** | funkcja `(req, res, next)` wykonywana przed trasą: parsowanie JSON, logowanie, CORS, sprawdzanie logowania |
+| **`next()`** | „przekaż żądanie dalej”; `next(blad)` przeskakuje do obsługi błędów |
+| **REST** | styl API: zasób w adresie (`/api/produkty/5`), czynność w metodzie (GET, POST, PUT, DELETE) |
+| **port** | „numer drzwi” serwera na komputerze; Express zwykle 3000 lub 5000, React (Vite) 5173, CRA 3000 |
+| **CORS** | zgoda serwera na odczyt odpowiedzi przez stronę z innego pochodzenia (schemat + domena + port) |
+
+## Przygotowanie projektu
 
 ```bash
-dotnet new webapi -n SklepApi            # szablon Web API
-cd SklepApi
-dotnet run                               # serwer Kestrel, np. http://localhost:5xxx
-dotnet watch                             # z automatycznym przeładowaniem po zmianach
+node -v                      # czy Node jest zainstalowany (wersja LTS)
+mkdir sklep-api && cd sklep-api
+npm init -y                  # tworzy package.json
+npm install express cors     # biblioteki serwera
+node --watch server.js       # uruchomienie z restartem po każdej zmianie pliku
 ```
 
-Visual Studio: **ASP.NET Core Web API** → zaznaczone „Użyj kontrolerów” (lub Minimal API) → OpenAPI/Swagger. Po uruchomieniu w przeglądarce otwiera się interfejs **Swagger/Scalar** do testowania punktów końcowych. Port zapisany jest w `Properties/launchSettings.json`.
-
-## Minimal API
-
-```csharp
-// Program.cs
-var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddCors(o => o.AddPolicy("front", p =>
-    p.WithOrigins("http://localhost:3000", "http://localhost:5173")
-     .AllowAnyHeader().AllowAnyMethod()));
-var app = builder.Build();
-app.UseCors("front");
-
-var produkty = new List<Produkt>
-{
-    new(1, "Mysz", 49.99m),
-    new(2, "Klawiatura", 129m)
-};
-
-app.MapGet("/api/produkty", () => produkty);
-
-app.MapGet("/api/produkty/{id:int}", (int id) =>
-    produkty.FirstOrDefault(p => p.Id == id) is { } p ? Results.Ok(p) : Results.NotFound());
-
-app.MapPost("/api/produkty", (Produkt nowy) =>
-{
-    if (string.IsNullOrWhiteSpace(nowy.Nazwa) || nowy.Cena < 0)
-        return Results.BadRequest("Niepoprawne dane");
-    var p = nowy with { Id = produkty.Max(x => x.Id) + 1 };
-    produkty.Add(p);
-    return Results.Created($"/api/produkty/{p.Id}", p);
-});
-
-app.MapDelete("/api/produkty/{id:int}", (int id) =>
-    produkty.RemoveAll(p => p.Id == id) > 0 ? Results.NoContent() : Results.NotFound());
-
-app.Run();
-
-record Produkt(int Id, string Nazwa, decimal Cena);
-```
-
-Obiekty zwracane z punktów końcowych są **automatycznie serializowane do JSON**, a dane z treści żądania — deserializowane (nazwy właściwości w JSON domyślnie w **camelCase**: `nazwa`, `cena`).
-
-## Kontrolery
-
-```csharp
-[ApiController]
-[Route("api/[controller]")]                    // → /api/produkty
-public class ProduktyController : ControllerBase
-{
-    private readonly SklepContext db;
-    public ProduktyController(SklepContext db) => this.db = db;   // wstrzykiwanie zależności
-
-    [HttpGet]                                   // GET /api/produkty?kategoria=3
-    public async Task<ActionResult<List<Produkt>>> Lista([FromQuery] int? kategoria)
-    {
-        var q = db.Produkty.AsQueryable();
-        if (kategoria != null) q = q.Where(p => p.KategoriaId == kategoria);
-        return await q.OrderBy(p => p.Nazwa).ToListAsync();
-    }
-
-    [HttpGet("{id:int}")]                       // GET /api/produkty/5
-    public async Task<ActionResult<Produkt>> Jeden(int id)
-    {
-        var p = await db.Produkty.FindAsync(id);
-        return p is null ? NotFound() : Ok(p);
-    }
-
-    [HttpPost]                                  // POST /api/produkty
-    public async Task<ActionResult<Produkt>> Dodaj(ProduktDto dto)
-    {
-        var p = new Produkt { Nazwa = dto.Nazwa, Cena = dto.Cena };
-        db.Produkty.Add(p);
-        await db.SaveChangesAsync();
-        return CreatedAtAction(nameof(Jeden), new { id = p.Id }, p);   // 201 + nagłówek Location
-    }
-
-    [HttpPut("{id:int}")]
-    public async Task<IActionResult> Zmien(int id, ProduktDto dto)
-    {
-        var p = await db.Produkty.FindAsync(id);
-        if (p is null) return NotFound();
-        p.Nazwa = dto.Nazwa;
-        p.Cena = dto.Cena;
-        await db.SaveChangesAsync();
-        return NoContent();                     // 204
-    }
-
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Usun(int id)
-    {
-        var p = await db.Produkty.FindAsync(id);
-        if (p is null) return NotFound();
-        db.Produkty.Remove(p);
-        await db.SaveChangesAsync();
-        return NoContent();
-    }
-}
-```
-
-| Atrybut / metoda | Znaczenie |
-|---|---|
-| `[ApiController]` | automatyczna walidacja modelu (400 przy błędach), wiązanie parametrów |
-| `[Route("api/[controller]")]` | adres bazowy z nazwy klasy (bez „Controller”) |
-| `[HttpGet]`, `[HttpPost]`, `[HttpPut]`, `[HttpDelete]` | metoda HTTP akcji |
-| `[FromQuery]`, `[FromRoute]`, `[FromBody]`, `[FromHeader]` | skąd pochodzi parametr |
-| `Ok()`, `Created…()`, `NoContent()`, `BadRequest()`, `NotFound()`, `Unauthorized()`, `Forbid()` | odpowiedzi z kodami 200, 201, 204, 400, 404, 401, 403 |
-
-## Walidacja danych wejściowych
-
-```csharp
-public class ProduktDto
-{
-    [Required(ErrorMessage = "Nazwa jest wymagana")]
-    [StringLength(100, MinimumLength = 2)]
-    public string Nazwa { get; set; } = "";
-
-    [Range(0, 100000)]
-    public decimal Cena { get; set; }
-
-    [EmailAddress] public string? EmailKontaktowy { get; set; }
-}
-```
-
-Z `[ApiController]` niepoprawne dane zwracają automatycznie **400** ze szczegółami błędów. **DTO** (obiekt transferu danych) oddziela to, co przychodzi z zewnątrz, od encji w bazie — klient nie ustawi np. pola `Id` czy `CzyAdmin`.
-
-## Entity Framework Core — baza danych
-
-```csharp
-public class Produkt
-{
-    public int Id { get; set; }                       // klucz główny z konwencji
-    public string Nazwa { get; set; } = "";
-    public decimal Cena { get; set; }
-    public int KategoriaId { get; set; }              // klucz obcy
-    public Kategoria? Kategoria { get; set; }         // właściwość nawigacyjna
-}
-
-public class SklepContext : DbContext
-{
-    public SklepContext(DbContextOptions<SklepContext> o) : base(o) { }
-    public DbSet<Produkt> Produkty => Set<Produkt>();
-    public DbSet<Kategoria> Kategorie => Set<Kategoria>();
-}
-
-// Program.cs
-builder.Services.AddDbContext<SklepContext>(o =>
-    o.UseSqlServer(builder.Configuration.GetConnectionString("Sklep")));
-    // MySQL: UseMySql(..., ServerVersion.AutoDetect(...)) (pakiet Pomelo), SQLite: UseSqlite(...)
-```
-
-Łańcuch połączenia w `appsettings.json` (sekrety produkcyjne — w zmiennych środowiskowych lub menedżerze sekretów, nie w repozytorium):
+W `package.json` warto dopisać dwie rzeczy: `"type": "module"` (żeby używać `import` zamiast `require`) i skrypty uruchomieniowe:
 
 ```json
-{ "ConnectionStrings": { "Sklep": "Server=localhost;Database=sklep;Trusted_Connection=True;TrustServerCertificate=True" } }
-```
-
-Migracje (tworzenie tabel z klas):
-
-```bash
-dotnet tool install --global dotnet-ef
-dotnet ef migrations add Poczatek
-dotnet ef database update
-```
-
-EF Core tłumaczy LINQ na SQL i używa **parametrów** — chroni przed SQL injection.
-
-## Potok żądań (middleware) i Program.cs
-
-```csharp
-var app = builder.Build();
-if (app.Environment.IsDevelopment()) app.MapOpenApi();   // dokumentacja API tylko w dev
-app.UseHttpsRedirection();
-app.UseCors("front");
-app.UseAuthentication();     // kim jest użytkownik (np. token JWT)
-app.UseAuthorization();      // co mu wolno — [Authorize] na kontrolerach
-app.MapControllers();
-app.Run();
-```
-
-Kolejność middleware ma znaczenie: każde żądanie przechodzi przez nie po kolei.
-
-## Komunikacja z frontendem
-
-```javascript
-// React
-const odp = await fetch("http://localhost:5080/api/produkty", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ nazwa: "Mysz", cena: 49.99 }),
-});
-if (odp.status === 400) {
-  const bledy = await odp.json();          // szczegóły walidacji
+{
+  "name": "sklep-api",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": { "cors": "^2.8.5", "express": "^5.1.0" }
 }
 ```
 
-**CORS** (Cross-Origin Resource Sharing): przeglądarka blokuje odczyt odpowiedzi z innego **pochodzenia** (schemat + domena + **port**). `localhost:3000` i `localhost:5080` to różne pochodzenia, więc API musi zwrócić nagłówek `Access-Control-Allow-Origin`. Alternatywa w trakcie developmentu: **proxy** serwera deweloperskiego (`"proxy"` w `package.json` CRA, `server.proxy` w Vite).
+Teraz `npm run dev` uruchamia serwer w trybie deweloperskim. Katalogu `node_modules` **nie** wrzuca się do repozytorium (`.gitignore`) — odtworzy go `npm install` na podstawie `package.json`.
 
-## Zabezpieczenie API
+## Najprostszy serwer WWW
 
-```csharp
-[Authorize]                                 // tylko zalogowani
-[Authorize(Roles = "Admin")]                // tylko rola Admin
-[AllowAnonymous]                            // wyjątek — publiczna akcja
+```javascript
+// server.js
+import express from "express";
+
+const app = express();          // tworzy aplikację (serwer)
+const PORT = 3000;
+
+// trasa: GET http://localhost:3000/
+app.get("/", (req, res) => {
+  res.send("Witaj na serwerze Express!");
+});
+
+// trasa z JSON-em
+app.get("/api/czas", (req, res) => {
+  res.json({ teraz: new Date().toISOString() });
+});
+
+app.listen(PORT, () => {
+  console.log(`Serwer działa na http://localhost:${PORT}`);
+});
 ```
 
-Uwierzytelnianie zwykle tokenem **JWT** w nagłówku `Authorization: Bearer …` albo ciasteczkiem sesyjnym (ASP.NET Core Identity).
+Co tu się dzieje, krok po kroku:
+
+1. `express()` tworzy obiekt aplikacji.
+2. `app.get(ścieżka, funkcja)` rejestruje **trasę**: gdy przyjdzie żądanie GET na tę ścieżkę, Express wywoła funkcję z `req` i `res`.
+3. Funkcja **musi odpowiedzieć** (`res.send`, `res.json`, `res.sendStatus`…) — inaczej przeglądarka czeka w nieskończoność.
+4. `app.listen(PORT)` otwiera port i serwer zaczyna nasłuchiwać. Proces Node **nie kończy się** — działa, dopóki go nie zatrzymasz (Ctrl+C).
+
+`res.send("tekst")` wysyła tekst/HTML, `res.json(obiekt)` zamienia obiekt na JSON i ustawia nagłówek `Content-Type: application/json`.
+
+## REST API — pełny przykład CRUD
+
+```javascript
+// server.js
+import express from "express";
+import cors from "cors";
+
+const app = express();
+app.use(cors({ origin: ["http://localhost:5173", "http://localhost:3001"] }));
+app.use(express.json());                 // bez tego req.body jest undefined
+
+let produkty = [
+  { id: 1, nazwa: "Mysz", cena: 49.99 },
+  { id: 2, nazwa: "Klawiatura", cena: 129 },
+];
+let nastepneId = 3;
+
+// GET /api/produkty?max=100 — lista (z opcjonalnym filtrem)
+app.get("/api/produkty", (req, res) => {
+  const max = Number(req.query.max);
+  const wynik = Number.isFinite(max) ? produkty.filter((p) => p.cena <= max) : produkty;
+  res.json(wynik);
+});
+
+// GET /api/produkty/2 — jeden produkt
+app.get("/api/produkty/:id", (req, res) => {
+  const p = produkty.find((x) => x.id === Number(req.params.id));
+  if (!p) return res.status(404).json({ blad: "Nie ma takiego produktu" });
+  res.json(p);
+});
+
+// POST /api/produkty — dodanie (dane w treści żądania)
+app.post("/api/produkty", (req, res) => {
+  const { nazwa, cena } = req.body ?? {};
+  if (typeof nazwa !== "string" || nazwa.trim().length < 2 || typeof cena !== "number" || cena < 0) {
+    return res.status(400).json({ blad: "Podaj nazwę (min. 2 znaki) i cenę ≥ 0" });
+  }
+  const nowy = { id: nastepneId++, nazwa: nazwa.trim(), cena };
+  produkty.push(nowy);
+  res.status(201).json(nowy);            // 201 Created + utworzony obiekt
+});
+
+// PUT /api/produkty/2 — zmiana
+app.put("/api/produkty/:id", (req, res) => {
+  const p = produkty.find((x) => x.id === Number(req.params.id));
+  if (!p) return res.status(404).json({ blad: "Nie ma takiego produktu" });
+  const { nazwa, cena } = req.body ?? {};
+  if (typeof nazwa === "string") p.nazwa = nazwa.trim();
+  if (typeof cena === "number" && cena >= 0) p.cena = cena;
+  res.json(p);
+});
+
+// DELETE /api/produkty/2 — usunięcie
+app.delete("/api/produkty/:id", (req, res) => {
+  const przed = produkty.length;
+  produkty = produkty.filter((x) => x.id !== Number(req.params.id));
+  if (produkty.length === przed) return res.status(404).json({ blad: "Nie ma takiego produktu" });
+  res.sendStatus(204);                   // 204 No Content — sukces bez treści
+});
+
+app.listen(3000, () => console.log("API: http://localhost:3000/api/produkty"));
+```
+
+Dane trzymane w tablicy **znikają po restarcie** serwera — w prawdziwej aplikacji zastępuje ją baza danych (niżej).
+
+| Żądanie | Znaczenie | Typowa odpowiedź |
+|---|---|---|
+| `GET /api/produkty` | pobierz listę | 200 + tablica JSON |
+| `GET /api/produkty/5` | pobierz jeden | 200 albo 404 |
+| `POST /api/produkty` | utwórz | 201 + nowy obiekt, 400 przy złych danych |
+| `PUT /api/produkty/5` | zmień | 200 (lub 204), 404 |
+| `DELETE /api/produkty/5` | usuń | 204, 404 |
+
+Pamiętaj: wszystko, co przychodzi w `req.params` i `req.query`, jest **tekstem** — `"5"`, nie `5`. Stąd `Number(req.params.id)` przed porównaniem z `===`.
+
+## Middleware — jak żądanie przechodzi przez serwer
+
+Każde żądanie idzie **po kolei** przez funkcje zarejestrowane `app.use(...)` i trasy — w **kolejności zapisu w pliku**. Middleware może: zmienić `req`/`res`, zakończyć żądanie odpowiedzią albo wywołać `next()` i oddać je dalej.
+
+```javascript
+// własny middleware — loguje każde żądanie
+app.use((req, res, next) => {
+  console.log(new Date().toLocaleTimeString(), req.method, req.url);
+  next();                                // bez next() żądanie utknie tutaj
+});
+
+app.use(express.json());                 // parsuje JSON z treści do req.body
+app.use(express.static("public"));       // pliki z katalogu public: /index.html, /style.css
+
+// middleware tylko dla wybranej trasy — prosta „bramka”
+function tylkoAdmin(req, res, next) {
+  if (req.headers["x-rola"] !== "admin") return res.status(403).json({ blad: "Brak uprawnień" });
+  next();
+}
+app.delete("/api/produkty/:id", tylkoAdmin, (req, res) => { /* ... */ });
+
+// na końcu: nieznany adres → 404
+app.use((req, res) => res.status(404).json({ blad: "Nie znaleziono" }));
+
+// obsługa błędów — rozpoznawana po CZTERECH parametrach
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ blad: "Błąd serwera" });   // bez szczegółów technicznych dla klienta
+});
+```
+
+Wniosek z kolejności: `express.json()` musi być **przed** trasami, które czytają `req.body`; obsługa 404 i błędów — **po** wszystkich trasach. W Express 5 błąd rzucony w funkcji `async` (np. odrzucona obietnica z bazy) sam trafia do obsługi błędów.
+
+## Router — porządek w większym projekcie
+
+```javascript
+// routes/produkty.js
+import { Router } from "express";
+const router = Router();
+
+router.get("/", (req, res) => res.json([]));          // GET /api/produkty
+router.get("/:id", (req, res) => res.json({ id: req.params.id }));
+
+export default router;
+
+// server.js
+import produktyRouter from "./routes/produkty.js";
+app.use("/api/produkty", produktyRouter);             // prefiks dla całego routera
+```
+
+## Połączenie z bazą danych (MySQL)
+
+```javascript
+// npm install mysql2
+import mysql from "mysql2/promise";
+
+const db = mysql.createPool({
+  host: "localhost", user: "root", password: process.env.DB_HASLO, database: "sklep",
+});
+
+app.get("/api/produkty/:id", async (req, res) => {
+  const [wiersze] = await db.query("SELECT id, nazwa, cena FROM produkty WHERE id = ?", [req.params.id]);
+  if (wiersze.length === 0) return res.status(404).json({ blad: "Nie ma takiego produktu" });
+  res.json(wiersze[0]);
+});
+```
+
+Znak **`?`** to **parametr** — wartość jest przekazywana osobno, a nie doklejana do treści zapytania. To chroni przed **SQL injection**. Nigdy: `db.query("... WHERE id = " + req.params.id)`. Hasła i klucze trzymaj w **zmiennych środowiskowych** (`process.env`), nie w kodzie.
+
+## Komunikacja z frontendem (React)
+
+```javascript
+// React — pobranie listy
+useEffect(() => {
+  fetch("http://localhost:3000/api/produkty")
+    .then((odp) => odp.json())
+    .then(setProdukty)
+    .catch(() => setBlad("Serwer nie odpowiada"));
+}, []);
+
+// React — wysłanie formularza
+const odp = await fetch("http://localhost:3000/api/produkty", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },     // bez tego express.json() nie odczyta treści
+  body: JSON.stringify({ nazwa: "Mysz", cena: 49.99 }),
+});
+if (!odp.ok) {
+  const { blad } = await odp.json();
+  alert(blad);
+}
+```
+
+**CORS** (Cross-Origin Resource Sharing): przeglądarka blokuje odczyt odpowiedzi z innego **pochodzenia**. `http://localhost:5173` (React) i `http://localhost:3000` (Express) różnią się portem, więc to **różne pochodzenia**. Rozwiązania:
+
+- w Expressie pakiet `cors`: `app.use(cors({ origin: "http://localhost:5173" }))` — serwer dodaje nagłówek `Access-Control-Allow-Origin`;
+- w trakcie developmentu **proxy** w Vite (`server.proxy` w `vite.config.js`: `"/api": "http://localhost:3000"`) — wtedy w React piszesz po prostu `fetch("/api/produkty")`.
+
+Błąd CORS widać **w konsoli przeglądarki**, a nie na serwerze — serwer odpowiedział poprawnie, tylko przeglądarka nie oddała odpowiedzi skryptowi.
+
+## Typowe błędy
+
+| Objaw | Przyczyna |
+|---|---|
+| `req.body` jest `undefined` | brak `app.use(express.json())` albo brak nagłówka `Content-Type: application/json` w `fetch` |
+| przeglądarka „kręci się” bez końca | trasa nie wywołała `res.send/json` ani `next()` |
+| `Cannot GET /api/produkt` | literówka w ścieżce albo inna metoda (trasa jest `post`, a wysyłasz GET) |
+| `EADDRINUSE: address already in use :::3000` | port zajęty — inny serwer już działa; zatrzymaj go albo zmień port |
+| `Cannot use import statement outside a module` | brak `"type": "module"` w `package.json` |
+| `Error [ERR_HTTP_HEADERS_SENT]` | dwie odpowiedzi na jedno żądanie — zabrakło `return` przed `res.status(404)...` |
+| błąd CORS w konsoli | brak `cors()` w serwerze albo źle wpisany `origin` (inny port) |
 
 ## Na egzaminie
 
-- Szablon **ASP.NET Core Web API**; `dotnet run`, testowanie w Swaggerze lub Postmanie.
-- Kontroler: `[ApiController]`, `[Route("api/[controller]")]`, akcje `[HttpGet]`, `[HttpPost("{id}")]`…
-- Zwracane kody: `Ok` 200, `Created` 201, `NoContent` 204, `BadRequest` 400, `NotFound` 404.
-- Dane w JSON; walidacja atrybutami (`[Required]`, `[Range]`) — 400 automatycznie.
-- Frontend na innym porcie → **CORS** w API.
+- Uruchomienie: `npm init -y`, `npm install express`, `node server.js` (lub `node --watch`); serwer na porcie podanym w `app.listen`.
+- Szkielet: `const app = express()` → `app.use(express.json())` → trasy `app.get/post/put/delete` → `app.listen(port)`.
+- Parametry: `req.params.id` (z `/:id`), `req.query.x` (z `?x=`), `req.body` (JSON) — z adresu zawsze przychodzi **tekst**.
+- Odpowiedzi: `res.json()` 200, `res.status(201).json()` po utworzeniu, `res.sendStatus(204)` po usunięciu, `400` złe dane, `404` brak zasobu, `500` błąd serwera.
+- Kolejność middleware ma znaczenie; obsługa błędów ma **4** parametry `(err, req, res, next)`.
+- Frontend na innym porcie → **CORS** (`cors()`) albo proxy dewelopera.
+- Zapytania SQL tylko z parametrami `?`.
 
 ## Sprawdź się
 
-1. Jak zapisać akcję kontrolera obsługującą `DELETE /api/uczniowie/7`?
-2. Jaki kod odpowiedzi zwrócisz po utworzeniu nowego zasobu i jaką metodą w kontrolerze?
-3. Aplikacja React na porcie 3000 dostaje błąd CORS przy wywołaniu API na porcie 5080. Co trzeba skonfigurować?
-4. Po co stosuje się DTO zamiast przyjmować w akcji bezpośrednio encję z bazy?
-5. Jak EF Core chroni przed SQL injection?
+1. Napisz trasę, która dla `GET /api/uczniowie/7` zwróci ucznia o id 7 albo 404.
+2. Serwer ma trasę `POST /api/produkty`, ale `req.body` zawsze jest `undefined`. Podaj dwie możliwe przyczyny.
+3. Jaki kod statusu i jaką metodą `res` zwrócisz po poprawnym dodaniu nowego zasobu?
+4. React na porcie 5173 dostaje w konsoli błąd CORS przy `fetch("http://localhost:3000/api/produkty")`. Co trzeba dodać w serwerze?
+5. Czym różni się `req.params` od `req.query`? Podaj przykład adresu dla każdego.
+6. Dlaczego middleware obsługujący 404 umieszcza się na samym końcu, po wszystkich trasach?
+7. Co jest nie tak z zapytaniem `db.query("SELECT * FROM uczniowie WHERE id = " + req.params.id)`?
 
-**Odpowiedzi:** 1. W `UczniowieController` z `[Route("api/[controller]")]`: `[HttpDelete("{id:int}")] public async Task<IActionResult> Usun(int id) { ... }`. 2. 201 Created — `CreatedAtAction(...)` (lub `Created(...)`). 3. Politykę CORS w API: `AddCors` z `WithOrigins("http://localhost:3000")` i `app.UseCors(...)`. 4. Żeby klient nie mógł ustawić pól, których nie powinien (Id, uprawnienia), oddzielić kontrakt API od struktury bazy i walidować tylko dane wejściowe. 5. Tłumaczy zapytania LINQ na SQL z parametrami, więc dane użytkownika nie są doklejane do treści zapytania.
+**Odpowiedzi:** 1. `app.get("/api/uczniowie/:id", (req, res) => { const u = uczniowie.find((x) => x.id === Number(req.params.id)); if (!u) return res.status(404).json({ blad: "Brak ucznia" }); res.json(u); });` 2. Brak `app.use(express.json())` przed trasą albo `fetch` nie wysyła nagłówka `Content-Type: application/json` (lub treść nie jest przepuszczona przez `JSON.stringify`). 3. 201 Created — `res.status(201).json(nowy)`. 4. Middleware CORS: `npm install cors`, `app.use(cors({ origin: "http://localhost:5173" }))` (przed trasami). 5. `req.params` to fragmenty ścieżki zdefiniowane w trasie (`/api/produkty/:id` → `/api/produkty/5`, `req.params.id === "5"`), `req.query` to parametry po znaku zapytania (`/api/produkty?max=100` → `req.query.max === "100"`). 6. Middleware wykonują się w kolejności zapisu — 404 na początku przechwyciłoby każde żądanie, zanim dotrze do właściwej trasy. 7. Dane użytkownika są doklejane do treści SQL — możliwy SQL injection; trzeba użyć parametru: `db.query("SELECT * FROM uczniowie WHERE id = ?", [req.params.id])`.
