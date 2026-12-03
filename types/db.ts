@@ -268,6 +268,20 @@ type PracticalSessionRowDb = {
   ends_at: string | null;
   created_by: string | null;
   created_at: string;
+  // ocenianie koleżeńskie (046) — bez tej migracji kolumny nie ma
+  peer_review: boolean;
+};
+
+type PracticalPeerReviewRowDb = {
+  id: string;
+  session_id: string;
+  reviewer_attempt_id: string;
+  target_attempt_id: string;
+  code: string;
+  checks: Json;
+  comment: string;
+  assigned_at: string;
+  submitted_at: string | null;
 };
 
 type PracticalAttemptRowDb = {
@@ -362,6 +376,8 @@ export type Database = {
         { id: number; attempt_id: string; type: string; details: Json; created_at: string },
         { attempt_id: string; type: string; details?: Json }
       >;
+      // przydziały i oceny koleżeńskie (046) — wiersze tworzą funkcje ucznia, nauczyciel czyta i kasuje
+      practical_peer_reviews: Table<PracticalPeerReviewRowDb, never, never>;
     };
     Views: {
       teachers: { Row: TeacherRow; Relationships: [] };
@@ -412,6 +428,9 @@ export type Database = {
       set_my_display_name: { Args: { p_name: string }; Returns: string };
       quiz_time: { Args: { p_session_id: string }; Returns: Json };
       practical_time: { Args: { p_token: string }; Returns: Json };
+      // ocenianie koleżeńskie (046)
+      practical_peer_state: { Args: { p_token: string }; Returns: Json };
+      practical_peer_submit: { Args: { p_token: string; p_checks: Json; p_comment?: string }; Returns: Json };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

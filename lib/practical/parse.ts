@@ -10,6 +10,9 @@ import type {
   JoinFailure,
   ManualCriterion,
   ManualScore,
+  PeerCheck,
+  PeerCheckItem,
+  PeerState,
   PracticalEndedReason,
   PracticeListItem,
   PracticeTask,
@@ -119,6 +122,57 @@ export function parseEvent(v: unknown): { tabSwitchCount: number; largePasteCoun
     largePasteCount: num(v.large_paste_count),
     shouldEnd: bool(v.should_end),
   };
+}
+
+const peerKind = (v: unknown): PeerCheckItem["kind"] | null => (v === "criterion" || v === "test" ? v : null);
+
+/** Stan oceniania koleżeńskiego (practical_peer_state, migracja 046). */
+export function parsePeerState(v: unknown): PeerState | null {
+  if (!isRecord(v)) return null;
+  switch (v.status) {
+    case "disabled":
+    case "not_submitted":
+    case "nothing":
+      return { status: v.status };
+    case "waiting":
+      return { status: "waiting", stillWriting: num(v.still_writing) };
+    case "done":
+      return { status: "done", code: str(v.code) };
+    case "assigned": {
+      const checklist: PeerCheckItem[] = [];
+      if (Array.isArray(v.checklist)) {
+        for (const item of v.checklist) {
+          if (!isRecord(item)) continue;
+          const kind = peerKind(item.kind);
+          if (kind && typeof item.id === "string" && typeof item.name === "string")
+            checklist.push({ id: item.id, kind, name: item.name, description: str(item.description) });
+        }
+      }
+      return {
+        status: "assigned",
+        code: str(v.code),
+        taskTitle: str(v.task_title),
+        contentMd: str(v.content_md),
+        runtime: practicalRuntime(v.runtime),
+        files: parseFiles(v.files),
+        checklist,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/** Odpowiedzi zapisane w practical_peer_reviews.checks (widok nauczyciela). */
+export function parsePeerChecks(v: unknown): PeerCheck[] {
+  if (!Array.isArray(v)) return [];
+  const out: PeerCheck[] = [];
+  for (const item of v) {
+    if (!isRecord(item)) continue;
+    const kind = peerKind(item.kind);
+    if (kind && typeof item.id === "string" && typeof item.met === "boolean") out.push({ id: item.id, kind, met: item.met });
+  }
+  return out;
 }
 
 export function parseSubmit(v: unknown): { resultToken: string; endedReason: PracticalEndedReason | null } | null {

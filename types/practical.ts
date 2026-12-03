@@ -225,6 +225,8 @@ export type PracticalSessionRow = {
   started_at: string | null;
   ends_at: string | null;
   created_at: string;
+  /** ocenianie koleżeńskie po oddaniu (046); brak pola = migracja niewgrana */
+  peer_review?: boolean;
 };
 
 export type PracticalAttemptRow = {
@@ -272,6 +274,40 @@ export type AttemptState = {
 };
 
 export type JoinFailure = "bad_pin" | "rate_limited" | "name_taken";
+
+/** Pozycja listy w ocenianiu koleżeńskim (migracja 046): kryterium ręczne albo test (sama nazwa). */
+export type PeerCheckItem = { id: string; kind: "criterion" | "test"; name: string; description: string };
+
+/** Odpowiedź sprawdzającego przy jednej pozycji. */
+export type PeerCheck = { id: string; kind: "criterion" | "test"; met: boolean };
+
+/** Stan oceniania koleżeńskiego zwracany przez practical_peer_state. */
+export type PeerState =
+  | { status: "disabled" | "not_submitted" | "nothing" }
+  | { status: "waiting"; stillWriting: number }
+  | { status: "done"; code: string }
+  | {
+      status: "assigned";
+      code: string;
+      taskTitle: string;
+      contentMd: string;
+      runtime: PracticalRuntime;
+      files: ProjectFile[];
+      checklist: PeerCheckItem[];
+    };
+
+/** Wiersz tabeli practical_peer_reviews widziany przez nauczyciela. */
+export type PeerReviewRow = {
+  id: string;
+  session_id: string;
+  reviewer_attempt_id: string;
+  target_attempt_id: string;
+  code: string;
+  checks: PeerCheck[];
+  comment: string;
+  assigned_at: string;
+  submitted_at: string | null;
+};
 
 /** Wynik widziany przez ucznia pod linkiem z tokenem. */
 export type PublishedResult = {

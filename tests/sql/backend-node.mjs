@@ -50,7 +50,10 @@ for (const f of ["schema.sql", numerowane[0], "seed.sql", ...numerowane.slice(1)
   await db.exec(f === "schema.sql" ? read(f).replace("create extension if not exists pgcrypto;", "") : read(f));
 }
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
-const notatka = async () => (await q(`select content_md from subtopic_notes where subtopic_id = $1`, [ID]))[0]?.content_md;
+// Na Windowsie git oddaje plik SQL z CRLF, więc notatka w bazie testowej ma \r\n —
+// porównujemy treść, nie końce linii (tak samo jak md wyżej).
+const notatka = async () =>
+  (await q(`select content_md from subtopic_notes where subtopic_id = $1`, [ID]))[0]?.content_md?.replace(/\r\n/g, "\n");
 const linki = async () => (await q(`select url from subtopic_links where subtopic_id = $1 order by sort_order, url`, [ID])).map((r) => r.url);
 
 console.log("\n== ŚWIEŻA BAZA ==");

@@ -120,10 +120,11 @@ console.log("\n== 3. UCZEŃ I ZALOGOWANY NIE-NAUCZYCIEL ==");
   await db.exec(`insert into progress(class_name, subtopic_id) values ('2a', 'html-struktura') on conflict do nothing`);
   await jakoWlasciciel();
   const WRAZLIWE = ["admins", "admin_invites", "attempts", "join_rate_limits", "pin_failures", "plan_teachers",
-    "practical_attempts", "practical_events", "practical_sessions", "practical_tasks", "progress_log",
+    "practical_attempts", "practical_events", "practical_peer_reviews", "practical_sessions", "practical_tasks", "progress_log",
     "teacher_subjects", "test_keys", "test_sessions"];
   // tabele, w których coś musi być, żeby test miał sens
-  const PUSTE_OK = new Set(["attempts", "join_rate_limits", "pin_failures", "practical_attempts", "practical_events", "practical_sessions", "test_sessions"]);
+  const PUSTE_OK = new Set(["attempts", "join_rate_limits", "pin_failures", "practical_attempts", "practical_events",
+    "practical_peer_reviews", "practical_sessions", "test_sessions"]);
   for (const t of WRAZLIWE) {
     await jakoWlasciciel();
     const ma = (await wiersze(`select count(*)::int n from ${t}`))[0].n;
@@ -193,6 +194,8 @@ console.log("\n== 4. FUNKCJE ==");
     "practical_criteria_valid", "practical_event", "practical_filename_valid", "practical_files_valid", "practical_join",
     // tryb ćwiczeniowy (029): lista i zadanie oznaczone flagą practice, bez rozwiązania wzorcowego
     "practical_practice_list", "practical_practice_task",
+    // ocenianie koleżeńskie (046): przydział i ocena cudzej pracy, autoryzacja tokenem podejścia
+    "practical_peer_state", "practical_peer_submit",
     "practical_result", "practical_save", "practical_state", "practical_submit", "practical_task_public",
     "practical_tests_valid", "practical_time", "progress_log_write", "progress_stamp_author", "quiz_time", "submit_attempt",
   ];
@@ -232,6 +235,8 @@ console.log("\n== 4. FUNKCJE ==");
       and not has_function_privilege('anon', p.oid, 'execute') order by 1`)).map((r) => r.n);
   const ZNANE = ["clean_student_name", "client_ip", "create_test", "gaps_count", "normalize_answer", "practical_create_session",
     "practical_finish_session", "practical_new_token", "practical_recalc", "practical_start_session", "practical_token_hash",
+    // 046: walidacja odpowiedzi i lista pozycji oceny koleżeńskiej (CHECK liczony z uprawnieniami nauczyciela)
+    "practical_peer_checklist", "practical_peer_checks_valid",
     "questions_valid", "random_pin", "set_my_display_name", "set_test_pin"];
   const obce = tylkoZalogowany.filter((n) => !ZNANE.includes(n));
   ok("funkcje dostępne tylko po zalogowaniu mieszczą się w znanej liście", obce.length === 0, "NOWE: " + obce.join(", "));

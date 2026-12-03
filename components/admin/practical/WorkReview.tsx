@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { PeerReviewsPanel } from "@/components/admin/practical/PeerReviewsPanel";
 import { PreviewPane } from "@/components/practical/PreviewPane";
 import { ReferenceDiff } from "@/components/practical/ReferenceDiff";
 import { StudentFilesViewer } from "@/components/practical/StudentFilesViewer";
@@ -421,6 +422,8 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
           </ul>
         </div>
       )}
+
+      <PeerReviewsPanel key={attempt.id} attemptId={attempt.id} task={task} autoResults={attempt.auto_results} />
 
       <div className="card p-4">
         <label className="label" htmlFor="teacher-comment">

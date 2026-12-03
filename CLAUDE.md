@@ -57,6 +57,7 @@ CHECK-i i funkcje. **Każda zmiana w `supabase/*.sql` musi mieć pokrycie w `tes
 | `010_inf04.sql` | druga kwalifikacja: tabela `classes` (FK zamiast list w CHECK-ach), `qualification` w `categories` i `tests`, `create_test` z szóstym argumentem |
 | `011_inf04_seed.sql` | mapa INF.04: 12 kategorii, ponad 50 podtematów, materiały do C# i Reacta |
 | `012_progress_author.sql` | `progress.marked_by` stemplowane triggerem, `admins.display_name`, widok `teachers`, `set_my_display_name()`; naprawia rekurencyjną politykę odczytu `admins` z 008 |
+| `046_praktyka_ocena_kolezenska.sql` | ocenianie koleżeńskie w praktyce: `practical_sessions.peer_review`, tabela `practical_peer_reviews` (tylko nauczyciel), `practical_peer_state` / `practical_peer_submit` dla ucznia (token podejścia). Ocena nie wpływa na wynik; szczegóły w sekcji „Praktyka: ocenianie koleżeńskie” |
 | `045_backend_node_express.sql` | temat 6 działu `inf04-web`: backend w **Node.js + Express** zamiast ASP.NET Core (tytuł, opis działu, linki, notatka). Id podtematu zostaje `inf04-backend-aspnet` (postęp jest do niego przypięty). **Plik generowany**: `node scripts/teoria/backend-node.mjs` z tego samego `.md` co 041; podmienia notatkę tylko, gdy to wciąż wersja o ASP.NET |
 | `044_teoria_sql.sql` | teoria do 12 podtematów działu `sql` (Bazy danych i SQL, INF.03.4) — plik generowany: `node scripts/teoria/generuj.mjs sql 044` |
 | `039`–`043` `_teoria_inf04_*.sql` | teoria do **wszystkich 120 podtematów INF.04** (15 działów): 039 — bhp, podstawy, projektowanie; 040 — oop, cpp, java; 041 — desktop, mobile, web; 042 — testowanie, jezyk, kompetencje, zespol, egzamin; 043 — ai. Pliki generowane z `scripts/teoria/inf04-*/` |
@@ -131,6 +132,29 @@ CHECK-i i funkcje. **Każda zmiana w `supabase/*.sql` musi mieć pokrycie w `tes
   Uczeń widzi wtedy **pełną definicję testów** — nie włączaj tego przy zadaniu, które ma być egzaminem.
   Praca ucznia i wyniki zostają w jego przeglądarce (`localStorage`), do bazy nic nie idzie. Funkcje
   `practical_practice_*` są na liście dozwolonych dla ucznia w `tests/sql/audyt-2.mjs`.
+
+## Praktyka: ocenianie koleżeńskie (migracja 046)
+
+Nauczyciel włącza je przy sesji (`practical_sessions.peer_review`, checkbox przy tworzeniu albo przycisk przy
+sesji). Po oddaniu pracy uczeń **nie wraca od razu do PIN-u**, tylko trafia do poczekalni (`PeerReview.tsx`),
+dostaje cudzą pracę i ocenia ją listą „spełnia / nie spełnia” + komentarz. Ustalenia z użytkownikiem:
+
+- ocena koleżeńska **nie wpływa na wynik** — osobna tabela `practical_peer_reviews`, czyta ją tylko nauczyciel
+  (`PeerReviewsPanel` w `WorkReview`, z porównaniem do automatu przy testach);
+- lista do oceny = **kryteria ręczne + nazwy testów** zadania (`practical_peer_checklist`), bez parametrów testów,
+  wzorca, wyników automatu i oceny nauczyciela;
+- **anonimowo**: sprawdzający widzi kod `P-XXXX`, nie imię autora.
+
+Przydział robi `practical_peer_state(token)` — tym samym tokenem podejścia, którym uczeń pisał (dlatego przy
+włączonym ocenianiu token zostaje w `sessionStorage` aż do „zwolnij komputer”). Reguła: najstarsza oddana praca,
+której nikt nie sprawdza; gdy brak, a ktoś jeszcze pisze — `waiting` (uczeń odpytuje co 4 s, anon nie ma
+Realtime); gdy nikt już nie pisze (albo sesja zakończona) — praca z najmniejszą liczbą ocen (druga opinia), żeby
+ostatni oddający nie czekał w nieskończoność. Przy nieparzystej liczbie uczniów ostatnia oddana praca może więc
+nie dostać żadnej oceny. Przydział jest szeregowany `pg_advisory_xact_lock` na sesję, a unikalny indeks pilnuje
+„jeden oceniający = jedna praca”. `practical_peer_submit` wymaga **każdej** pozycji listy dokładnie raz i nie
+nadpisuje wysłanej oceny. Funkcje pomocnicze (`practical_peer_checklist`, `practical_peer_checks_valid`) są
+zabrane uczniowi; testy w `tests/sql/praktyka-ocena-kolezenska.mjs`. Bez migracji 046 panel chowa włącznik
+(fallback kolumny w `PracticalSessionsTab`), a uczeń dostaje dawny ekran „Praca oddana”.
 
 Raport z pełnego audytu: `docs/audyt-bezpieczenstwa.md`.
 Drugi audyt (25.10.2026) dodał `tests/sql/audyt-2.mjs`: pilnuje *kształtu* uprawnień. Nowa tabela bez RLS,
@@ -600,7 +624,7 @@ i zegar, żeby usiadł kolejny uczeń. Link do wyniku kopiuje nauczyciel w zakł
 ## Po stronie użytkownika (wciąż otwarte)
 
 1. Wkleić `NEXT_PUBLIC_SUPABASE_ANON_KEY` do `.env.local` (przeze mnie skasowany).
-2. Wykonać migracje **003–045** w Supabase SQL Editor — nic z nich nie było testowane
+2. Wykonać migracje **003–046** w Supabase SQL Editor — nic z nich nie było testowane
    na prawdziwej bazie, tylko na PGlite.
 3. Dopisać konta nauczycieli do tabeli `admins` i wyłączyć publiczną rejestrację.
 

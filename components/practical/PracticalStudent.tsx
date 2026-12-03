@@ -5,6 +5,7 @@ import {
   IdeWorkspace,
   type SaveStatus,
 } from "@/components/practical/IdeWorkspace";
+import { PeerReview } from "@/components/practical/PeerReview";
 import { PinInput } from "@/components/tests/PinInput";
 import { ProctorWarning } from "@/components/tests/ProctorWarning";
 import { SecondTabBlocked } from "@/components/tests/SecondTabBlocked";
@@ -15,6 +16,7 @@ import {
   parseAttemptState,
   parseEvent,
   parseJoin,
+  parsePeerState,
   parseSave,
   parseSubmit,
 } from "@/lib/practical/parse";
@@ -74,6 +76,11 @@ export function PracticalStudent() {
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [resetIn, setResetIn] = useState(20);
+  // ocenianie koleżeńskie po oddaniu (046): czy sesja je ma — i token, którym się ocenia
+  const [peer, setPeer] = useState<{ mode: "checking" | "off" | "on"; token: string | null }>({
+    mode: "checking",
+    token: null,
+  });
 
   const tokenRef = useRef<string | null>(null);
   const filesRef = useRef<ProjectFile[]>([]);
@@ -181,15 +188,37 @@ export function PracticalStudent() {
     setLastSavedAt(null);
     setRemainingSec(0);
     setResetIn(20);
+    setPeer({ mode: "checking", token: null });
     setPhase("join");
 
     if (document.fullscreenElement)
       void document.exitFullscreen().catch(() => undefined);
   }, []);
 
+  // Po oddaniu pytamy, czy sesja ma ocenianie koleżeńskie. Bez migracji 046 (brak
+  // funkcji) albo przy błędzie zostaje dotychczasowy ekran „Praca oddana”.
+  useEffect(() => {
+    if (phase !== "submitted" || peer.mode !== "checking") return;
+    const token = tokenRef.current;
+    if (!token) {
+      setPeer({ mode: "off", token: null });
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const { data, error } = await getBrowserSupabase().rpc("practical_peer_state", { p_token: token });
+      if (cancelled) return;
+      const parsed = error ? null : parsePeerState(data);
+      setPeer(parsed && parsed.status !== "disabled" ? { mode: "on", token } : { mode: "off", token: null });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [phase, peer.mode]);
+
   // odliczanie do automatycznego powrotu po oddaniu pracy
   useEffect(() => {
-    if (phase !== "submitted") return;
+    if (phase !== "submitted" || peer.mode !== "off") return;
     const id = window.setInterval(() => {
       setResetIn((n) => {
         if (n <= 1) {
@@ -201,7 +230,7 @@ export function PracticalStudent() {
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [phase, resetToJoin]);
+  }, [phase, peer.mode, resetToJoin]);
 
   // ------------------------------------------------------------- dołączanie
   const join = async (e: React.FormEvent) => {
@@ -523,6 +552,20 @@ export function PracticalStudent() {
         )}
       </>
     );
+  }
+
+  if (phase === "submitted" && peer.mode === "checking") {
+    return (
+      <div className="card mx-auto max-w-lg p-8 text-center">
+        <CircleCheckBig size={40} className="mx-auto text-accent" aria-hidden />
+        <h1 className="mt-4 text-2xl font-bold">Praca oddana</h1>
+        <p className="mt-2 animate-pulse text-muted">Chwileczkę…</p>
+      </div>
+    );
+  }
+
+  if (phase === "submitted" && peer.mode === "on" && peer.token) {
+    return <PeerReview token={peer.token} studentName={state?.studentName ?? ""} onRelease={resetToJoin} />;
   }
 
   if (phase === "submitted") {

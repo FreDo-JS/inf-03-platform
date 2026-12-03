@@ -7,9 +7,13 @@ import { fetchTasks } from "@/lib/practical/tasks";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { CLASS_NAMES, CLASS_QUALIFICATION, QUALIFICATIONS, QUALIFICATION_LABEL } from "@/types/db";
 import type { PracticalAttemptRow, PracticalSessionRow, PracticalTaskRow, SessionStatus } from "@/types/practical";
-import { MonitorPlay, Timer, Trash2 } from "lucide-react";
+import { MonitorPlay, Timer, Trash2, Users } from "lucide-react";
 
 const SESSION_COLUMNS = "id, task_id, class_name, pin, status, minutes, allow_paste, pass_threshold, started_at, ends_at, created_at" as const;
+// z kolumną oceniania koleżeńskiego (046); bez migracji wracamy do zestawu powyżej
+const SESSION_COLUMNS_PEER = `${SESSION_COLUMNS}, peer_review` as const;
+/** Kod błędu PostgREST/Postgres: brak kolumny albo tabeli (migracja niewgrana). */
+const isMissingSchema = (code: string | undefined) => code === "42703" || code === "42P01" || code === "PGRST204" || code === "PGRST205";
 const ATTEMPT_MONITOR_COLUMNS =
   "id, session_id, student_name, status, last_saved_at, submitted_at, ended_reason, tab_switch_count, large_paste_count, created_at" as const;
 
@@ -39,22 +43,53 @@ export function PracticalSessionsTab() {
   const [minutes, setMinutes] = useState(150);
   const [allowPaste, setAllowPaste] = useState(true);
   const [threshold, setThreshold] = useState(75);
+  const [peerReview, setPeerReview] = useState(false);
+  // czy baza ma migrację 046 (kolumnę peer_review i tabelę ocen)
+  const [peerAvailable, setPeerAvailable] = useState(true);
+  // wysłane oceny koleżeńskie: liczba na sesję
+  const [peerDone, setPeerDone] = useState<Map<string, number>>(new Map());
 
   const load = useCallback(async () => {
     const supabase = getBrowserSupabase();
-    const [taskRes, sessionRes, attemptRes] = await Promise.all([
+    const [taskRes, attemptRes] = await Promise.all([
       fetchTasks(),
-      supabase.from("practical_sessions").select(SESSION_COLUMNS).order("created_at", { ascending: false }).limit(50),
       supabase.from("practical_attempts").select(ATTEMPT_MONITOR_COLUMNS).order("created_at", { ascending: true }).limit(500),
     ]);
     setTasks(taskRes.tasks.filter((t) => t.is_ready));
-    if (sessionRes.error || attemptRes.error) {
+
+    const withPeer = await supabase
+      .from("practical_sessions")
+      .select(SESSION_COLUMNS_PEER)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    let hasPeer = true;
+    let sessionData: PracticalSessionRow[] | null = withPeer.data as PracticalSessionRow[] | null;
+    let sessionFailed = withPeer.error !== null;
+    if (withPeer.error && isMissingSchema(withPeer.error.code)) {
+      hasPeer = false;
+      console.warn("[praktyka] Brak migracji 046_praktyka_ocena_kolezenska.sql — ocenianie koleżeńskie wyłączone.");
+      const plain = await supabase.from("practical_sessions").select(SESSION_COLUMNS).order("created_at", { ascending: false }).limit(50);
+      sessionData = plain.data as PracticalSessionRow[] | null;
+      sessionFailed = plain.error !== null;
+    }
+    setPeerAvailable(hasPeer);
+
+    if (sessionFailed || attemptRes.error || !sessionData) {
       setError("Nie udało się pobrać sesji.");
       setSessions([]);
       return;
     }
-    setSessions(sessionRes.data as PracticalSessionRow[]);
+    setSessions(sessionData);
     setAttempts(attemptRes.data as MonitorRow[]);
+
+    if (hasPeer) {
+      const peerRes = await supabase.from("practical_peer_reviews").select("session_id, submitted_at").limit(5000);
+      const counts = new Map<string, number>();
+      for (const r of peerRes.data ?? []) {
+        if (r.submitted_at) counts.set(r.session_id, (counts.get(r.session_id) ?? 0) + 1);
+      }
+      setPeerDone(counts);
+    }
   }, []);
 
   useEffect(() => {
@@ -68,6 +103,7 @@ export function PracticalSessionsTab() {
       .channel(`practical-monitor:${channelId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "practical_attempts" }, () => void load())
       .on("postgres_changes", { event: "*", schema: "public", table: "practical_sessions" }, () => void load())
+      .on("postgres_changes", { event: "*", schema: "public", table: "practical_peer_reviews" }, () => void load())
       .subscribe();
     return () => {
       void supabase.removeChannel(channel);
@@ -86,18 +122,40 @@ export function PracticalSessionsTab() {
     if (busy || taskId === "") return;
     setBusy(true);
     setError(null);
-    const { error: rpcError } = await getBrowserSupabase().rpc("practical_create_session", {
+    const supabase = getBrowserSupabase();
+    const { data, error: rpcError } = await supabase.rpc("practical_create_session", {
       p_task_id: taskId,
       p_class: className,
       p_minutes: minutes,
       p_allow_paste: allowPaste,
       p_pass_threshold: threshold,
     });
-    setBusy(false);
     if (rpcError) {
+      setBusy(false);
       setError(friendlyError(rpcError, "Nie udało się utworzyć sesji."));
       return;
     }
+    // ocenianie koleżeńskie to zwykła kolumna sesji — ustawiamy ją zaraz po utworzeniu
+    const created = data as { id?: unknown } | null;
+    if (peerAvailable && peerReview && created && typeof created.id === "string") {
+      const { error: updError } = await supabase.from("practical_sessions").update({ peer_review: true }).eq("id", created.id);
+      if (updError) setError("Sesja powstała, ale nie udało się włączyć oceniania koleżeńskiego — włącz je przy sesji.");
+    }
+    setBusy(false);
+    void load();
+  };
+
+  const togglePeer = async (session: PracticalSessionRow) => {
+    const next = !session.peer_review;
+    if (
+      !next &&
+      !window.confirm("Wyłączyć ocenianie koleżeńskie? Uczniowie, którzy jeszcze oceniają, nie będą mogli wysłać oceny.")
+    )
+      return;
+    setBusy(true);
+    const { error: dbError } = await getBrowserSupabase().from("practical_sessions").update({ peer_review: next }).eq("id", session.id);
+    setBusy(false);
+    if (dbError) setError(friendlyError(dbError, "Nie udało się zmienić ustawienia."));
     void load();
   };
 
@@ -214,6 +272,20 @@ export function PracticalSessionsTab() {
             />
             wklejanie
           </label>
+          {peerAvailable && (
+            <label
+              className="flex items-center gap-2 text-xs text-muted"
+              title="Po oddaniu pracy uczeń dostaje do sprawdzenia anonimową pracę kolegi. Ocena nie zmienia wyniku."
+            >
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[#2de2c1]"
+                checked={peerReview}
+                onChange={(e) => setPeerReview(e.target.checked)}
+              />
+              ocena koleżeńska
+            </label>
+          )}
           <button type="submit" className="btn-primary btn-sm" disabled={busy || taskId === ""}>
             Utwórz sesję
           </button>
@@ -257,6 +329,11 @@ export function PracticalSessionsTab() {
                       <span className="chip">
                         uczniowie: {rows.length} · oddane: {submitted}
                       </span>
+                      {s.peer_review && (
+                        <span className="chip border-accent/40 text-accent">
+                          <Users size={12} aria-hidden /> ocena koleżeńska · wysłane: {peerDone.get(s.id) ?? 0}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="rounded-xl border border-line bg-bg/60 p-3 text-center">
@@ -281,6 +358,17 @@ export function PracticalSessionsTab() {
                   {s.status !== "finished" && (
                     <button type="button" className="btn-danger btn-sm" onClick={() => void finishSession(s)} disabled={busy}>
                       Zakończ sesję
+                    </button>
+                  )}
+                  {peerAvailable && (
+                    <button
+                      type="button"
+                      className="btn-ghost btn-sm"
+                      onClick={() => void togglePeer(s)}
+                      disabled={busy}
+                      title="Po oddaniu pracy uczeń ocenia anonimową pracę kolegi. Ocena nie zmienia wyniku."
+                    >
+                      <Users size={14} aria-hidden /> {s.peer_review ? "Wyłącz ocenę koleżeńską" : "Włącz ocenę koleżeńską"}
                     </button>
                   )}
                   {s.status === "finished" && (
