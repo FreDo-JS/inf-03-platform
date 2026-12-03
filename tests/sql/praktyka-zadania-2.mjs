@@ -74,7 +74,10 @@ for (const z of zadania.filter((x) => NOWE.some((n) => x.title.startsWith(n)))) 
   ok(`${nazwa}: pliki startowe mają odpowiedniki we wzorcu`, startowe.every((n) => wzor.includes(n)));
   const punktyAuto = z.auto_tests.reduce((s, t) => s + t.points, 0);
   const punktyReczne = z.manual_criteria.reduce((s, k) => s + k.points, 0);
-  ok(`${nazwa}: ${punktyAuto} pkt automatycznie + ${punktyReczne} pkt ręcznie`, punktyAuto >= 25 && punktyReczne === 10);
+  // od migracji 047 każda pozycja jest warta 1 pkt (spełnia / nie spełnia)
+  const zeroJedynkowo = [...z.auto_tests, ...z.manual_criteria].every((p) => p.points === 1);
+  ok(`${nazwa}: ${punktyAuto} testów + ${punktyReczne} kryteriów, każde za 1 pkt`,
+    zeroJedynkowo && punktyAuto >= 8 && punktyReczne >= 2);
   ok(`${nazwa}: testy odwołują się tylko do istniejących plików`,
     z.auto_tests.every((t) => (t.page === undefined || wzor.includes(t.page)) && (t.file === undefined || wzor.includes(t.file))));
   ok(`${nazwa}: arkusz ma opis wymagań i podany czas`, z.content_md.includes("### 1.") && /Czas: \*\*\d+ minut\*\*/.test(z.content_md) && z.content_md.includes(`${z.default_minutes} minut`));

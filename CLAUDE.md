@@ -57,6 +57,7 @@ CHECK-i i funkcje. **Każda zmiana w `supabase/*.sql` musi mieć pokrycie w `tes
 | `010_inf04.sql` | druga kwalifikacja: tabela `classes` (FK zamiast list w CHECK-ach), `qualification` w `categories` i `tests`, `create_test` z szóstym argumentem |
 | `011_inf04_seed.sql` | mapa INF.04: 12 kategorii, ponad 50 podtematów, materiały do C# i Reacta |
 | `012_progress_author.sql` | `progress.marked_by` stemplowane triggerem, `admins.display_name`, widok `teachers`, `set_my_display_name()`; naprawia rekurencyjną politykę odczytu `admins` z 008 |
+| `047_praktyka_zero_jedynkowo.sql` | ocena zero-jedynkowa: **każdy test i kryterium = 1 pkt** (spełnia / nie spełnia). Przelicza stare oceny prac (automat i korekta: zaliczony = 1; kryterium: ≥ połowa punktów = 1), ustawia 1 pkt w zadaniach, liczy procenty od nowa; wyzwalacz `practical_tasks_points_one` ustawia 1 pkt przy każdym zapisie zadania (dlatego ponowne wgranie 007/017/027/038 z wagami się nie wywraca) |
 | `046_praktyka_ocena_kolezenska.sql` | ocenianie koleżeńskie w praktyce: `practical_sessions.peer_review`, tabela `practical_peer_reviews` (tylko nauczyciel), `practical_peer_state` / `practical_peer_submit` dla ucznia (token podejścia). Ocena nie wpływa na wynik; szczegóły w sekcji „Praktyka: ocenianie koleżeńskie” |
 | `045_backend_node_express.sql` | temat 6 działu `inf04-web`: backend w **Node.js + Express** zamiast ASP.NET Core (tytuł, opis działu, linki, notatka). Id podtematu zostaje `inf04-backend-aspnet` (postęp jest do niego przypięty). **Plik generowany**: `node scripts/teoria/backend-node.mjs` z tego samego `.md` co 041; podmienia notatkę tylko, gdy to wciąż wersja o ASP.NET |
 | `044_teoria_sql.sql` | teoria do 12 podtematów działu `sql` (Bazy danych i SQL, INF.03.4) — plik generowany: `node scripts/teoria/generuj.mjs sql 044` |
@@ -155,6 +156,23 @@ nie dostać żadnej oceny. Przydział jest szeregowany `pg_advisory_xact_lock` n
 nadpisuje wysłanej oceny. Funkcje pomocnicze (`practical_peer_checklist`, `practical_peer_checks_valid`) są
 zabrane uczniowi; testy w `tests/sql/praktyka-ocena-kolezenska.mjs`. Bez migracji 046 panel chowa włącznik
 (fallback kolumny w `PracticalSessionsTab`), a uczeń dostaje dawny ekran „Praca oddana”.
+
+**Uczciwość oceniania** (prośba użytkownika): przed pokazaniem pracy uczeń musi potwierdzić zasady, a nad pracą
+wisi ostrzeżenie `PEER_HONESTY_WARNING` (`lib/practical/peer.ts`): ocena „wszystko spełnia” albo „wszystko nie
+spełnia” obniża ocenę za nieuczciwe i nieprofesjonalne podejście. Przy takiej ocenie wysyłka pyta drugi raz. Kara
+**nie jest automatyczna** — nauczyciel widzi flagę (`uniformVerdict`) w karcie sesji („Kto czyją pracę ocenił”)
+i w `PeerReviewsPanel`, razem ze zgodnością z własną oceną (`teacherAgreement`: testy — korekta albo automat,
+kryteria — punkty nauczyciela; pozycje bez jego oceny pominięte), i sam decyduje.
+
+## Praktyka: ocena zero-jedynkowa (migracja 047)
+
+Jak w arkuszach CKE: **każdy test automatyczny i każde kryterium ręczne = 1 pkt**, spełnia albo nie spełnia.
+Edytor zadania nie ma pola punktów, walidacja (`lib/practical/validation.ts`) wymaga 1, import pliku i otwarcie
+starego zadania w edytorze same ustawiają 1, a baza pilnuje tego wyzwalaczem. Nauczyciel w `WorkReview` ocenia
+kryteria przyciskami spełnia / nie spełnia (`BinaryChoice`, punkt = `points` kryterium albo 0), a korekta testu to
+też wybór spełnia / nie spełnia z uzasadnieniem. Źródła zadań (`scripts/praktyka/zadania/*.mjs`,
+`react-lista.mjs`) i ich migracje 027/038 **celowo zostały z wagami** — to już wgrane pliki; 047 i wyzwalacz robią
+z nich 1 pkt. Dokładając zadanie w skrypcie, pisz `points: 1`.
 
 Raport z pełnego audytu: `docs/audyt-bezpieczenstwa.md`.
 Drugi audyt (25.10.2026) dodał `tests/sql/audyt-2.mjs`: pilnuje *kształtu* uprawnień. Nowa tabela bez RLS,
@@ -624,7 +642,7 @@ i zegar, żeby usiadł kolejny uczeń. Link do wyniku kopiuje nauczyciel w zakł
 ## Po stronie użytkownika (wciąż otwarte)
 
 1. Wkleić `NEXT_PUBLIC_SUPABASE_ANON_KEY` do `.env.local` (przeze mnie skasowany).
-2. Wykonać migracje **003–046** w Supabase SQL Editor — nic z nich nie było testowane
+2. Wykonać migracje **003–047** w Supabase SQL Editor — nic z nich nie było testowane
    na prawdziwej bazie, tylko na PGlite.
 3. Dopisać konta nauczycieli do tabeli `admins` i wyłączyć publiczną rejestrację.
 

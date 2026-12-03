@@ -87,14 +87,15 @@ export function AutoTestsEditor({ tests, onChange, fileNames, pageNames }: Props
   const update = (id: string, patch: Partial<AutoTest>) =>
     onChange(tests.map((t) => (t.id === id ? ({ ...t, ...patch } as AutoTest) : t)));
 
-  const totalPoints = tests.reduce((s, t) => s + (Number.isFinite(t.points) ? t.points : 0), 0);
-
   return (
     <div className="card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="font-semibold">Testy automatyczne</h3>
-          <p className="text-xs text-muted">Budowane formularzem — nauczyciel nie pisze kodu. Razem: {totalPoints} pkt.</p>
+          <p className="text-xs text-muted">
+            Budowane formularzem — nauczyciel nie pisze kodu. Każdy test to 1 pkt: spełnia albo nie spełnia. Razem:{" "}
+            {tests.length} pkt.
+          </p>
         </div>
         <select
           className="input w-auto py-1.5 text-sm"
@@ -134,17 +135,9 @@ export function AutoTestsEditor({ tests, onChange, fileNames, pageNames }: Props
                     onChange={(e) => update(test.id, { name: e.target.value })}
                     aria-label="Nazwa testu"
                   />
-                  <input
-                    className="input w-20 py-1.5 font-mono text-sm"
-                    type="number"
-                    min={0}
-                    max={100}
-                    step={0.5}
-                    value={test.points}
-                    onChange={(e) => update(test.id, { points: Number(e.target.value) })}
-                    aria-label="Punkty"
-                  />
-                  <span className="text-xs text-muted">pkt</span>
+                  <span className="chip" title="Każdy test: spełnia (1 pkt) albo nie spełnia (0 pkt)">
+                    1 pkt
+                  </span>
                   <button
                     type="button"
                     className="btn-danger btn-sm"

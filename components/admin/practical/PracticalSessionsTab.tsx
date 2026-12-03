@@ -7,7 +7,20 @@ import { fetchTasks } from "@/lib/practical/tasks";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { CLASS_NAMES, CLASS_QUALIFICATION, QUALIFICATIONS, QUALIFICATION_LABEL } from "@/types/db";
 import type { PracticalAttemptRow, PracticalSessionRow, PracticalTaskRow, SessionStatus } from "@/types/practical";
-import { MonitorPlay, Timer, Trash2, Users } from "lucide-react";
+import { parsePeerChecks } from "@/lib/practical/parse";
+import { UNIFORM_LABEL, uniformVerdict } from "@/lib/practical/peer";
+import type { PeerCheck } from "@/types/practical";
+import { AlertTriangle, MonitorPlay, Timer, Trash2, Users } from "lucide-react";
+
+type PeerRow = {
+  id: string;
+  sessionId: string;
+  reviewerId: string;
+  targetId: string;
+  code: string;
+  checks: PeerCheck[];
+  submittedAt: string | null;
+};
 
 const SESSION_COLUMNS = "id, task_id, class_name, pin, status, minutes, allow_paste, pass_threshold, started_at, ends_at, created_at" as const;
 // z kolumną oceniania koleżeńskiego (046); bez migracji wracamy do zestawu powyżej
@@ -46,8 +59,8 @@ export function PracticalSessionsTab() {
   const [peerReview, setPeerReview] = useState(false);
   // czy baza ma migrację 046 (kolumnę peer_review i tabelę ocen)
   const [peerAvailable, setPeerAvailable] = useState(true);
-  // wysłane oceny koleżeńskie: liczba na sesję
-  const [peerDone, setPeerDone] = useState<Map<string, number>>(new Map());
+  // przydziały i oceny koleżeńskie (kto czyją pracę ocenił)
+  const [peerRows, setPeerRows] = useState<PeerRow[]>([]);
 
   const load = useCallback(async () => {
     const supabase = getBrowserSupabase();
@@ -83,12 +96,22 @@ export function PracticalSessionsTab() {
     setAttempts(attemptRes.data as MonitorRow[]);
 
     if (hasPeer) {
-      const peerRes = await supabase.from("practical_peer_reviews").select("session_id, submitted_at").limit(5000);
-      const counts = new Map<string, number>();
-      for (const r of peerRes.data ?? []) {
-        if (r.submitted_at) counts.set(r.session_id, (counts.get(r.session_id) ?? 0) + 1);
-      }
-      setPeerDone(counts);
+      const peerRes = await supabase
+        .from("practical_peer_reviews")
+        .select("id, session_id, reviewer_attempt_id, target_attempt_id, code, checks, submitted_at")
+        .order("assigned_at", { ascending: true })
+        .limit(5000);
+      setPeerRows(
+        (peerRes.data ?? []).map((r) => ({
+          id: r.id,
+          sessionId: r.session_id,
+          reviewerId: r.reviewer_attempt_id,
+          targetId: r.target_attempt_id,
+          code: r.code,
+          checks: parsePeerChecks(r.checks),
+          submittedAt: r.submitted_at,
+        })),
+      );
     }
   }, []);
 
@@ -309,6 +332,9 @@ export function PracticalSessionsTab() {
             const task = taskById.get(s.task_id);
             const rows = attempts.filter((a) => a.session_id === s.id);
             const submitted = rows.filter((a) => a.status !== "in_progress").length;
+            const peers = peerRows.filter((p) => p.sessionId === s.id);
+            const peersDone = peers.filter((p) => p.submittedAt !== null).length;
+            const nameOf = (id: string) => rows.find((a) => a.id === id)?.student_name ?? "uczeń";
             return (
               <li key={s.id} className="card p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -331,7 +357,7 @@ export function PracticalSessionsTab() {
                       </span>
                       {s.peer_review && (
                         <span className="chip border-accent/40 text-accent">
-                          <Users size={12} aria-hidden /> ocena koleżeńska · wysłane: {peerDone.get(s.id) ?? 0}
+                          <Users size={12} aria-hidden /> ocena koleżeńska · wysłane: {peersDone}
                         </span>
                       )}
                     </div>
@@ -382,6 +408,44 @@ export function PracticalSessionsTab() {
                     </span>
                   )}
                 </div>
+
+                {peers.length > 0 && (
+                  <details className="surface mt-3 p-2.5">
+                    <summary className="cursor-pointer text-sm font-medium">
+                      Kto czyją pracę ocenił ({peersDone}/{peers.length} wysłanych)
+                    </summary>
+                    <p className="mt-1 text-xs text-muted">
+                      Ocena koleżeńska nie zmienia wyników. Zgodność z Twoją oceną zobaczysz w sprawdzaniu pracy (zakładka
+                      Prace).
+                    </p>
+                    <ul className="mt-2 space-y-1.5 text-sm">
+                      {peers.map((p) => {
+                        const met = p.checks.filter((c) => c.met).length;
+                        const uniform = p.submittedAt ? uniformVerdict(p.checks) : null;
+                        return (
+                          <li key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="font-medium">{nameOf(p.reviewerId)}</span>
+                            <span className="text-muted">→ praca</span>
+                            <span>{nameOf(p.targetId)}</span>
+                            <span className="chip">{p.code}</span>
+                            {p.submittedAt ? (
+                              <span className="chip">
+                                spełnia {met}/{p.checks.length}
+                              </span>
+                            ) : (
+                              <span className="chip border-warn/40 text-warn">ocenia…</span>
+                            )}
+                            {uniform && (
+                              <span className="chip border-danger/50 bg-danger/10 text-danger" title="Możliwa ocena losowa lub nieuczciwa">
+                                <AlertTriangle size={12} aria-hidden /> {UNIFORM_LABEL[uniform]}
+                              </span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </details>
+                )}
 
                 {rows.length > 0 && (
                   <ul className="mt-3 space-y-2 md:hidden">

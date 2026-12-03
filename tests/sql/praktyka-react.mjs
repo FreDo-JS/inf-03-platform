@@ -171,7 +171,10 @@ const zadanie = await jeden(
   ok("testy dotyczą wyłącznie plików z zadania",
     testy.every((t) => !t.page || t.page === "index.html")
       && testy.every((t) => !t.file || zadanie.files.some((f) => f.name === t.file)));
-  ok("suma punktów w rozsądnym zakresie", punktyAuto + punktyRecz >= 50 && punktyAuto + punktyRecz <= 100,
+  // od migracji 047 każda pozycja jest warta 1 pkt, więc suma = liczba pozycji
+  ok("każda pozycja za 1 pkt, rozsądna liczba pozycji",
+    [...testy, ...zadanie.manual_criteria].every((p) => p.points === 1)
+      && punktyAuto + punktyRecz >= 15 && punktyAuto + punktyRecz <= 60,
     String(punktyAuto + punktyRecz));
   ok("arkusz podaje czas, przykład i wymagane nazwy plików",
     zadanie.content_md.includes("60 minut") && /Przykład|Przyklad/i.test(zadanie.content_md)

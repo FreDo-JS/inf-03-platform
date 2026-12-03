@@ -106,6 +106,9 @@ body {
   .alert-ok {
     @apply rounded-lg border border-accent/40 bg-accent/[0.08] px-3.5 py-2.5 text-sm text-accent;
   }
+  .alert-warn {
+    @apply rounded-lg border border-warn/40 bg-warn/[0.08] px-3.5 py-2.5 text-sm text-warn;
+  }
 }
 
 /* Arkusz zadania renderowany z Markdown (moduł Praktyka) */

@@ -38,10 +38,10 @@ const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 // zadanie z dwoma kryteriami, sesja i dwie prace: jedna opublikowana, druga nie
 const [{ id: taskId }] = await q(
   `insert into practical_tasks (title, files, manual_criteria, is_ready)
-   values ('Z komentarzami', '[]', '[{"id":"k1","name":"Układ","description":"d","points":5},{"id":"k2","name":"Kod","points":5}]', true) returning id`);
+   values ('Z komentarzami', '[]', '[{"id":"k1","name":"Układ","description":"d","points":1},{"id":"k2","name":"Kod","points":1}]', true) returning id`);
 const [{ id: sessionId }] = await q(
   `insert into practical_sessions (task_id, class_name, pin, minutes, status) values ($1, '2a', '123456', 60, 'finished') returning id`, [taskId]);
-const scores = JSON.stringify([{ id: "k1", points: 4, comment: "Ładny układ, ale brak odstępów w stopce." }, { id: "k2", points: 3 }]);
+const scores = JSON.stringify([{ id: "k1", points: 1, comment: "Ładny układ, ale brak odstępów w stopce." }, { id: "k2", points: 0 }]);
 await q(`insert into practical_attempts (session_id, student_name, attempt_token_hash, result_token, manual_scores, published_at, final_percent)
          values ($1, 'Ola', 'h1', 'tok-opublikowana', $2::jsonb, now(), 70)`, [sessionId, scores]);
 await q(`insert into practical_attempts (session_id, student_name, attempt_token_hash, result_token, manual_scores)
@@ -58,7 +58,7 @@ await jakoUczen();
   const k2 = r.criteria.find((c) => c.id === "k2");
   ok("uczeń widzi komentarz do kryterium po publikacji", k1.comment === "Ładny układ, ale brak odstępów w stopce.", JSON.stringify(k1));
   ok("kryterium bez komentarza dostaje pusty napis", k2.comment === "");
-  ok("punkty kryteriów działają jak dotąd", k1.points === 4 && k2.points === 3 && k1.max_points === 5);
+  ok("punkty kryteriów działają jak dotąd", k1.points === 1 && k2.points === 0 && k1.max_points === 1);
   ok("pozostałe pola wyniku są na miejscu", r.published === true && r.final_percent === 70 && Array.isArray(r.tests) && Array.isArray(r.files));
 }
 {

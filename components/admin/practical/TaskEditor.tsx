@@ -42,7 +42,18 @@ const emptyTask = (): PracticalTaskRow => ({
 });
 
 export function TaskEditor({ task, onSaved, onCancel, onOpenAsStudent }: Props) {
-  const [draft, setDraft] = useState<PracticalTaskRow>(task ?? emptyTask());
+  // Ocena zero-jedynkowa (047): zadanie zapisane wcześniej z wagami otwiera się już
+  // z 1 pkt za pozycję — inaczej walidacja nie pozwoliłaby go zapisać, dopóki
+  // migracja nie jest wgrana.
+  const [draft, setDraft] = useState<PracticalTaskRow>(() =>
+    task
+      ? {
+          ...task,
+          auto_tests: task.auto_tests.map((t) => ({ ...t, points: 1 })),
+          manual_criteria: task.manual_criteria.map((c) => ({ ...c, points: 1 })),
+        }
+      : emptyTask(),
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -128,7 +139,7 @@ export function TaskEditor({ task, onSaved, onCancel, onOpenAsStudent }: Props) 
   const addCriterion = () =>
     setDraft((d) => ({
       ...d,
-      manual_criteria: [...d.manual_criteria, { id: newLocalId("c"), name: "", description: "", points: 5 }],
+      manual_criteria: [...d.manual_criteria, { id: newLocalId("c"), name: "", description: "", points: 1 }],
     }));
 
   const updateCriterion = (id: string, patch: Partial<ManualCriterion>) =>
@@ -149,7 +160,8 @@ export function TaskEditor({ task, onSaved, onCancel, onOpenAsStudent }: Props) 
         <div>
           <h2 className="text-lg font-semibold">{draft.id === "" ? "Nowe zadanie" : "Edycja zadania"}</h2>
           <p className="text-xs text-muted">
-            Punkty: {maxAuto} automatycznie + {maxManual} ręcznie = {maxAuto + maxManual}
+            Ocena zero-jedynkowa: {maxAuto} testów + {maxManual} kryteriów = {maxAuto + maxManual} pkt (każda pozycja
+            spełnia / nie spełnia)
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -374,7 +386,10 @@ export function TaskEditor({ task, onSaved, onCancel, onOpenAsStudent }: Props) 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-semibold">Kryteria oceniane ręcznie</h3>
-            <p className="text-xs text-muted">Np. estetyka, zgodność z makietą — punkty przyznaje nauczyciel.</p>
+            <p className="text-xs text-muted">
+              Konkretne i sprawdzalne, jak w arkuszu CKE: „jest tabela”, „nagłówek ma kolor #1565C0”. Każde kryterium to 1
+              pkt — nauczyciel zaznacza spełnia albo nie spełnia.
+            </p>
           </div>
           <button type="button" className="btn-ghost btn-sm" onClick={addCriterion}>
             + kryterium
@@ -400,16 +415,9 @@ export function TaskEditor({ task, onSaved, onCancel, onOpenAsStudent }: Props) 
                   maxLength={500}
                   onChange={(e) => updateCriterion(c.id, { description: e.target.value })}
                 />
-                <input
-                  className="input w-20 py-1.5 font-mono text-sm"
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={0.5}
-                  value={c.points}
-                  onChange={(e) => updateCriterion(c.id, { points: Number(e.target.value) })}
-                  aria-label="Punkty kryterium"
-                />
+                <span className="chip" title="Każde kryterium: spełnia (1 pkt) albo nie spełnia (0 pkt)">
+                  1 pkt
+                </span>
                 <button
                   type="button"
                   className="btn-danger btn-sm"

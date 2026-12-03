@@ -6,9 +6,10 @@ import { StudentFilesViewer } from "@/components/practical/StudentFilesViewer";
 import { TaskSheet } from "@/components/practical/TaskSheet";
 import { friendlyError } from "@/lib/errors";
 import { parsePeerState } from "@/lib/practical/parse";
+import { PEER_HONESTY_WARNING, UNIFORM_LABEL, uniformVerdict } from "@/lib/practical/peer";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import type { PeerCheck, PeerState } from "@/types/practical";
-import { Check, ChevronDown, ChevronRight, CircleCheckBig, Hourglass, Users, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, CircleCheckBig, Hourglass, ShieldAlert, Users, X } from "lucide-react";
 
 /** Tyle samo co limit w practical_peer_submit. */
 const COMMENT_MAX = 1000;
@@ -34,6 +35,9 @@ export function PeerReview({ token, studentName, onRelease }: Props) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSheet, setShowSheet] = useState(false);
+  // zasady uczciwej oceny: uczeń musi je potwierdzić, zanim zobaczy pracę
+  const [accepted, setAccepted] = useState(false);
+  const [ackChecked, setAckChecked] = useState(false);
   const stateRef = useRef<PeerState | null>(null);
 
   const fetchState = useCallback(async () => {
@@ -87,7 +91,8 @@ export function PeerReview({ token, studentName, onRelease }: Props) {
             <Users size={14} aria-hidden /> jeszcze pisze: <span className="font-mono text-accent">{state.stillWriting}</span>
           </p>
         )}
-        <p className="mt-6 animate-pulse text-sm text-muted">Strona odświeża się sama…</p>
+        <p className="alert-warn mt-6 text-left">{PEER_HONESTY_WARNING}</p>
+        <p className="mt-4 animate-pulse text-sm text-muted">Strona odświeża się sama…</p>
         {error && <p className="alert-error mt-4 text-left">{error}</p>}
       </Shell>
     );
@@ -115,6 +120,42 @@ export function PeerReview({ token, studentName, onRelease }: Props) {
   // ---------------------------------------------------------------- ocenianie
   if (state.status !== "assigned") return null;
   const work = state;
+
+  if (!accepted) {
+    return (
+      <Shell>
+        <ShieldAlert size={36} className="mx-auto text-warn" aria-hidden />
+        <h1 className="mt-4 text-2xl font-bold">Zanim ocenisz pracę {work.code}</h1>
+        <p className="mt-2 text-muted">
+          Dostajesz pracę kolegi bez imienia autora. Sprawdź ją rzetelnie, pozycja po pozycji — tak jak egzaminator.
+        </p>
+        <ul className="mt-4 space-y-1.5 text-left text-sm text-muted">
+          <li>• Przy każdej pozycji wybierz <b className="text-text">spełnia</b> albo <b className="text-text">nie spełnia</b>.</li>
+          <li>• Otwórz kod i uruchom podgląd — nie oceniaj „na oko”.</li>
+          <li>• Twoja ocena nie zmienia wyniku kolegi, ale nauczyciel widzi, kto i jak ocenił.</li>
+        </ul>
+        <p className="alert-warn mt-5 text-left font-medium">{PEER_HONESTY_WARNING}</p>
+        <label className="mt-5 flex items-start gap-2 text-left text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 accent-[#2de2c1]"
+            checked={ackChecked}
+            onChange={(e) => setAckChecked(e.target.checked)}
+          />
+          Rozumiem zasady i ocenię pracę uczciwie.
+        </label>
+        <button
+          type="button"
+          className="btn-primary mt-5 w-full py-3"
+          disabled={!ackChecked}
+          onClick={() => setAccepted(true)}
+        >
+          Przechodzę do oceniania
+        </button>
+      </Shell>
+    );
+  }
+
   const { checklist } = work;
   const answered = checklist.filter((c) => answers[key(c.kind, c.id)] !== undefined).length;
   const complete = answered === checklist.length;
@@ -122,8 +163,12 @@ export function PeerReview({ token, studentName, onRelease }: Props) {
 
   const send = async () => {
     if (!complete || sending) return;
-    if (!window.confirm("Wysłać ocenę? Po wysłaniu nie można jej zmienić.")) return;
     const checks: PeerCheck[] = checklist.map((c) => ({ id: c.id, kind: c.kind, met: answers[key(c.kind, c.id)] === true }));
+    const uniform = uniformVerdict(checks);
+    const question = uniform
+      ? `Oceniłeś ${UNIFORM_LABEL[uniform]}.\n\n${PEER_HONESTY_WARNING}\n\nCzy na pewno ta praca tak wygląda? Wysłanej oceny nie można zmienić.`
+      : "Wysłać ocenę? Po wysłaniu nie można jej zmienić.";
+    if (!window.confirm(question)) return;
     setSending(true);
     setError(null);
     const { error: rpcError } = await getBrowserSupabase().rpc("practical_peer_submit", {
@@ -195,6 +240,11 @@ export function PeerReview({ token, studentName, onRelease }: Props) {
           {answered > 0 && <span className="chip">spełnia: {met}</span>}
         </div>
       </div>
+
+      <p className="alert-warn flex items-start gap-2">
+        <ShieldAlert size={16} className="mt-0.5 shrink-0" aria-hidden />
+        <span>{PEER_HONESTY_WARNING}</span>
+      </p>
 
       <div className="card overflow-hidden">
         <button

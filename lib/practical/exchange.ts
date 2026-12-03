@@ -123,7 +123,8 @@ export function importTask(text: string): Result<TaskPayload> {
 
   const rawTests = Array.isArray(raw.auto_tests) ? raw.auto_tests : [];
   if (rawTests.length > PRACTICAL_LIMITS.tests.max) return { ok: false, error: `Za dużo testów (maks. ${PRACTICAL_LIMITS.tests.max}).` };
-  const tests = parseAutoTests(rawTests);
+  // pliki sprzed oceny zero-jedynkowej (047) mają wagi — każda pozycja dostaje 1 pkt
+  const tests = parseAutoTests(rawTests).map((t) => ({ ...t, points: 1 }));
   if (tests.length !== rawTests.length) return { ok: false, error: "Część testów ma nieprawidłowy kształt." };
 
   const fileNames = [...new Set([...files.value, ...reference.value].map((f) => f.name))];
@@ -138,7 +139,7 @@ export function importTask(text: string): Result<TaskPayload> {
 
   const rawCriteria = Array.isArray(raw.manual_criteria) ? raw.manual_criteria : [];
   if (rawCriteria.length > PRACTICAL_LIMITS.criteria.max) return { ok: false, error: `Za dużo kryteriów (maks. ${PRACTICAL_LIMITS.criteria.max}).` };
-  const criteria = parseCriteria(rawCriteria);
+  const criteria = parseCriteria(rawCriteria).map((c) => ({ ...c, points: 1 }));
   if (criteria.length !== rawCriteria.length) return { ok: false, error: "Część kryteriów ma nieprawidłowy kształt." };
   const criterionIds = new Set<string>();
   for (const c of criteria) {

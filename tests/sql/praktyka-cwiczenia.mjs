@@ -54,8 +54,8 @@ const wzor = JSON.stringify([{ name: "index.html", content: "<!-- ROZWIAZANIE WZ
 const [{ id: gotowe }] = await q(
   `insert into practical_tasks (title, summary, content_md, files, reference_files, auto_tests, manual_criteria, is_ready, practice)
    values ('Do ćwiczeń', 'opis', '## arkusz', '[{"name":"index.html","content":"<h1></h1>"}]', $1::jsonb,
-           '[{"id":"t1","name":"Nagłówek","points":2,"type":"selector_count","page":"index.html","selector":"h1","min":1}]',
-           '[{"id":"k1","name":"Wygląd","description":"ocena nauczyciela","points":5}]', true, true) returning id`, [wzor]);
+           '[{"id":"t1","name":"Nagłówek","points":1,"type":"selector_count","page":"index.html","selector":"h1","min":1}]',
+           '[{"id":"k1","name":"Wygląd","description":"ocena nauczyciela","points":1}]', true, true) returning id`, [wzor]);
 const [{ id: szkic }] = await q(
   `insert into practical_tasks (title, reference_files, is_ready, practice) values ('Szkic', $1::jsonb, false, true) returning id`, [wzor]);
 const [{ id: egzamin }] = await q(
@@ -65,12 +65,12 @@ await jakoUczen();
 {
   const [{ l }] = await q(`select practical_practice_list() l`);
   ok("lista zawiera tylko gotowe zadanie z flagą ćwiczeń", l.length === 1 && l[0].id === gotowe, JSON.stringify(l));
-  ok("lista podaje liczbę testów i punkty", l[0].tests === 1 && Number(l[0].points) === 2);
+  ok("lista podaje liczbę testów i punkty", l[0].tests === 1 && Number(l[0].points) === 1);
 
   const [{ t }] = await q(`select practical_practice_task($1) t`, [gotowe]);
   ok("uczeń dostaje arkusz, pliki startowe i definicje testów",
     t.content_md === "## arkusz" && t.files.length === 1 && t.auto_tests[0].selector === "h1");
-  ok("uczeń dostaje nazwy i punkty kryteriów ręcznych", t.criteria.length === 1 && t.criteria[0].name === "Wygląd" && Number(t.criteria[0].points) === 5);
+  ok("uczeń dostaje nazwy i punkty kryteriów ręcznych", t.criteria.length === 1 && t.criteria[0].name === "Wygląd" && Number(t.criteria[0].points) === 1);
   ok("rozwiązanie wzorcowe NIGDY nie wychodzi do ucznia",
     t.reference_files === undefined && !JSON.stringify(t).includes("TAJNE"), JSON.stringify(Object.keys(t)));
   ok("odpowiedź nie zawiera pól wewnętrznych (autor, daty, sesje)",

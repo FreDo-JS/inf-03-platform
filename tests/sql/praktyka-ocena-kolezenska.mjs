@@ -59,10 +59,10 @@ const [zadanie] = await q(
   `insert into practical_tasks (title, content_md, files, reference_files, auto_tests, manual_criteria, is_ready)
    values ('Wizytówka', '## Arkusz zadania', '[{"name":"index.html","content":"<h1></h1>"}]',
      '[{"name":"index.html","content":"<!-- WZORZEC-TAJNE -->"}]',
-     '[{"id":"t1","name":"Jest nagłówek","points":2,"type":"selector_count","page":"index.html","selector":"h1","min":1},
-       {"id":"t2","name":"Jest akapit","points":2,"type":"selector_count","page":"index.html","selector":"p","min":1}]',
-     '[{"id":"k1","name":"Estetyka","description":"czytelny układ","points":3},
-       {"id":"k2","name":"Komentarze w kodzie","points":2}]', true) returning id`);
+     '[{"id":"t1","name":"Jest nagłówek","points":1,"type":"selector_count","page":"index.html","selector":"h1","min":1},
+       {"id":"t2","name":"Jest akapit","points":1,"type":"selector_count","page":"index.html","selector":"p","min":1}]',
+     '[{"id":"k1","name":"Estetyka","description":"czytelny układ","points":1},
+       {"id":"k2","name":"Komentarze w kodzie","points":1}]', true) returning id`);
 
 const nowaSesja = async (peer) => {
   await jakoNauczyciel();

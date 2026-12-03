@@ -66,9 +66,8 @@ export function validateAutoTest(test: AutoTest, fileNames: readonly string[]): 
   const name = test.name?.trim() ?? "";
   if (name.length === 0) errors.push("Nazwa testu jest wymagana.");
   if (name.length > PRACTICAL_LIMITS.testName.max) errors.push("Nazwa testu jest za długa.");
-  if (!Number.isFinite(test.points) || test.points < PRACTICAL_LIMITS.points.min || test.points > PRACTICAL_LIMITS.points.max) {
-    errors.push("Punkty: liczba od 0 do 100.");
-  }
+  // ocena zero-jedynkowa (047): każdy test za 1 pkt — baza i tak to wymusza
+  if (test.points !== 1) errors.push("Każdy test jest wart 1 pkt (spełnia / nie spełnia).");
 
   const requirePage = (page: string) => {
     if (!page) errors.push("Wybierz stronę do sprawdzenia.");
@@ -174,9 +173,7 @@ export function validateCriterion(c: ManualCriterion): string[] {
   const errors: string[] = [];
   if (!c.name?.trim()) errors.push("Nazwa kryterium jest wymagana.");
   if (c.name && c.name.length > PRACTICAL_LIMITS.testName.max) errors.push("Nazwa kryterium jest za długa.");
-  if (!Number.isFinite(c.points) || c.points < 0 || c.points > PRACTICAL_LIMITS.points.max) {
-    errors.push("Punkty: liczba od 0 do 100.");
-  }
+  if (c.points !== 1) errors.push("Każde kryterium jest warte 1 pkt (spełnia / nie spełnia).");
   return errors;
 }
 

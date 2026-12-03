@@ -50,7 +50,8 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
-  const [overrideDraft, setOverrideDraft] = useState<Record<string, { points: string; reason: string }>>({});
+  // korekta testu: tylko „spełnia” albo „nie spełnia” (ocena zero-jedynkowa, 047)
+  const [overrideDraft, setOverrideDraft] = useState<Record<string, { met: boolean | null; reason: string }>>({});
   const [showReference, setShowReference] = useState(false);
   // stan ostatnio zapisany w bazie — z niego wiemy, czy są niezapisane zmiany
   const saved = useRef(JSON.stringify([attempt.overrides, attempt.manual_scores, attempt.teacher_comment]));
@@ -99,9 +100,8 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
     const draft = overrideDraft[testId];
     const test = task.auto_tests.find((t) => t.id === testId);
     if (!draft || !test) return;
-    const points = Number(draft.points);
-    if (!Number.isFinite(points) || points < 0 || points > test.points) {
-      setError(`Punkty korekty: od 0 do ${test.points}.`);
+    if (draft.met === null) {
+      setError("Wybierz, czy test jest spełniony, czy nie.");
       return;
     }
     if (draft.reason.trim().length < 3) {
@@ -111,9 +111,9 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
     setError(null);
     setOverrides((prev) => [
       ...prev.filter((o) => o.id !== testId),
-      { id: testId, passed: points > 0, points, reason: draft.reason.trim() },
+      { id: testId, passed: draft.met === true, points: draft.met ? test.points : 0, reason: draft.reason.trim() },
     ]);
-    setOverrideDraft((d) => ({ ...d, [testId]: { points: "", reason: "" } }));
+    setOverrideDraft((d) => ({ ...d, [testId]: { met: null, reason: "" } }));
   };
 
   /** Zapis oceny; zwraca true, gdy się udał (wtedy można iść do następnej pracy). */
@@ -285,7 +285,8 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
         <div className="card overflow-hidden" style={{ minHeight: 420 }}>
           <h3 className="border-b border-white/[0.06] px-4 py-2.5 font-semibold">Podgląd pracy</h3>
           <div style={{ height: 380 }}>
-            <PreviewPane files={attempt.files} revision={0} />
+            {/* runtime: bez niego praca z zadania reactowego pokazywała pusty div#root */}
+            <PreviewPane files={attempt.files} revision={0} runtime={task.runtime} />
           </div>
         </div>
       </div>
@@ -320,7 +321,7 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
               const result = attempt.auto_results.find((r) => r.id === t.id);
               const override = overrides.find((o) => o.id === t.id);
               const effective = override ?? result;
-              const draft = overrideDraft[t.id] ?? { points: "", reason: "" };
+              const draft = overrideDraft[t.id] ?? { met: null, reason: "" };
               return (
                 <li key={t.id} className="p-4">
                   <div className="flex flex-wrap items-start gap-3">
@@ -336,8 +337,8 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
                       {result && <p className="mt-0.5 text-sm text-muted">{result.message}</p>}
                       {override && (
                         <p className="mt-1 text-xs text-warn">
-                          Korekta nauczyciela: {override.points} pkt — {override.reason}
-                          {result && ` (automat: ${result.points} pkt)`}
+                          Korekta nauczyciela: {override.passed ? "spełnia" : "nie spełnia"} — {override.reason}
+                          {result && ` (automat: ${result.passed ? "spełnia" : "nie spełnia"})`}
                         </p>
                       )}
                     </div>
@@ -347,16 +348,12 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
                   </div>
 
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <input
-                      className="input w-20 py-1 font-mono text-xs"
-                      type="number"
-                      min={0}
-                      max={t.points}
-                      step={0.5}
-                      placeholder="pkt"
-                      value={draft.points}
-                      onChange={(e) => setOverrideDraft((d) => ({ ...d, [t.id]: { ...draft, points: e.target.value } }))}
-                      aria-label={`Korekta punktów: ${t.name}`}
+                    <span className="text-xs text-muted">Korekta:</span>
+                    <BinaryChoice
+                      label={`Korekta: ${t.name}`}
+                      value={draft.met}
+                      small
+                      onChange={(met) => setOverrideDraft((d) => ({ ...d, [t.id]: { ...draft, met } }))}
                     />
                     <input
                       className="input min-w-[12rem] flex-1 py-1 text-xs"
@@ -397,17 +394,14 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
                     <p className="font-medium">{c.name}</p>
                     {c.description && <p className="text-sm text-muted">{c.description}</p>}
                   </div>
-                  <input
-                    className="input w-24 py-1.5 font-mono text-sm"
-                    type="number"
-                    min={0}
-                    max={c.points}
-                    step={0.5}
-                    value={scores.find((s) => s.id === c.id)?.points ?? 0}
-                    onChange={(e) => setScore(c.id, { points: Number(e.target.value) })}
-                    aria-label={`Punkty: ${c.name}`}
+                  <BinaryChoice
+                    label={c.name}
+                    value={(() => {
+                      const s = scores.find((x) => x.id === c.id);
+                      return s === undefined ? null : s.points >= c.points && c.points > 0;
+                    })()}
+                    onChange={(met) => setScore(c.id, { points: met ? c.points : 0 })}
                   />
-                  <span className="text-sm text-muted">/ {c.points}</span>
                 </div>
                 <input
                   className="input mt-2 py-1.5 text-sm"
@@ -423,7 +417,7 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
         </div>
       )}
 
-      <PeerReviewsPanel key={attempt.id} attemptId={attempt.id} task={task} autoResults={attempt.auto_results} />
+      <PeerReviewsPanel key={attempt.id} attempt={attempt} task={task} />
 
       <div className="card p-4">
         <label className="label" htmlFor="teacher-comment">
@@ -437,6 +431,43 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
           onChange={(e) => setComment(e.target.value)}
         />
       </div>
+    </div>
+  );
+}
+
+/** Wybór zero-jedynkowy: spełnia (pełny punkt) albo nie spełnia (0). null = jeszcze nie oceniono. */
+function BinaryChoice({
+  label,
+  value,
+  onChange,
+  small = false,
+}: {
+  label: string;
+  value: boolean | null;
+  onChange: (met: boolean) => void;
+  small?: boolean;
+}) {
+  const base = `inline-flex items-center justify-center gap-1 rounded-lg border transition ${small ? "px-2 py-1 text-xs" : "px-3 py-1.5 text-sm"}`;
+  return (
+    <div className="flex gap-1.5" role="radiogroup" aria-label={label}>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={value === true}
+        className={`${base} ${value === true ? "border-accent bg-accent/15 text-accent" : "border-line text-muted hover:text-text"}`}
+        onClick={() => onChange(true)}
+      >
+        <Check size={small ? 12 : 14} aria-hidden /> spełnia
+      </button>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={value === false}
+        className={`${base} ${value === false ? "border-danger bg-danger/15 text-danger" : "border-line text-muted hover:text-text"}`}
+        onClick={() => onChange(false)}
+      >
+        <X size={small ? 12 : 14} aria-hidden /> nie spełnia
+      </button>
     </div>
   );
 }
