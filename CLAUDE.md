@@ -164,6 +164,11 @@ spełnia” obniża ocenę za nieuczciwe i nieprofesjonalne podejście. Przy tak
 i w `PeerReviewsPanel`, razem ze zgodnością z własną oceną (`teacherAgreement`: testy — korekta albo automat,
 kryteria — punkty nauczyciela; pozycje bez jego oceny pominięte), i sam decyduje.
 
+**Podgląd szczegółów** robi jeden komponent `PeerReviewDetail.tsx` (plus `PeerReviewSummary` do wierszy): każda
+pozycja z oceną ucznia obok oceny nauczyciela/automatu (`teacherVerdict` w `peer.ts`, rozbieżności podświetlone),
+komentarz, czas przydziału, wysłania i oceniania. Używają go rozwijane wiersze „Kto czyją pracę ocenił” w karcie
+sesji i `PeerReviewsPanel` (oba kierunki: kto ocenił tę pracę i jak jej autor ocenił kolegę).
+
 ## Praktyka: ocena zero-jedynkowa (migracja 047)
 
 Jak w arkuszach CKE: **każdy test automatyczny i każde kryterium ręczne = 1 pkt**, spełnia albo nie spełnia.

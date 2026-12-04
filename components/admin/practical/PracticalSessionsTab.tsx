@@ -8,19 +8,12 @@ import { getBrowserSupabase } from "@/lib/supabase/client";
 import { CLASS_NAMES, CLASS_QUALIFICATION, QUALIFICATIONS, QUALIFICATION_LABEL } from "@/types/db";
 import type { PracticalAttemptRow, PracticalSessionRow, PracticalTaskRow, SessionStatus } from "@/types/practical";
 import { parsePeerChecks } from "@/lib/practical/parse";
-import { UNIFORM_LABEL, uniformVerdict } from "@/lib/practical/peer";
-import type { PeerCheck } from "@/types/practical";
-import { AlertTriangle, MonitorPlay, Timer, Trash2, Users } from "lucide-react";
+import type { TeacherVerdictSource } from "@/lib/practical/peer";
+import { PeerReviewDetail, PeerReviewSummary, type PeerReviewView } from "@/components/admin/practical/PeerReviewDetail";
+import type { AutoResult, ManualScore, TestOverride } from "@/types/practical";
+import { MonitorPlay, Timer, Trash2, Users } from "lucide-react";
 
-type PeerRow = {
-  id: string;
-  sessionId: string;
-  reviewerId: string;
-  targetId: string;
-  code: string;
-  checks: PeerCheck[];
-  submittedAt: string | null;
-};
+type PeerRow = PeerReviewView & { sessionId: string };
 
 const SESSION_COLUMNS = "id, task_id, class_name, pin, status, minutes, allow_paste, pass_threshold, started_at, ends_at, created_at" as const;
 // z kolumną oceniania koleżeńskiego (046); bez migracji wracamy do zestawu powyżej
@@ -44,6 +37,8 @@ const STATUS_LABEL: Record<SessionStatus, string> = {
 export function PracticalSessionsTab() {
   const channelId = useId();
   const [tasks, setTasks] = useState<PracticalTaskRow[]>([]);
+  // wszystkie zadania (także nieoznaczone jako gotowe) — nazwy pozycji w ocenach koleżeńskich
+  const [allTasks, setAllTasks] = useState<PracticalTaskRow[]>([]);
   const [sessions, setSessions] = useState<PracticalSessionRow[] | null>(null);
   const [attempts, setAttempts] = useState<MonitorRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +56,8 @@ export function PracticalSessionsTab() {
   const [peerAvailable, setPeerAvailable] = useState(true);
   // przydziały i oceny koleżeńskie (kto czyją pracę ocenił)
   const [peerRows, setPeerRows] = useState<PeerRow[]>([]);
+  // ocena nauczyciela/automatu prac objętych oceną koleżeńską — do porównania
+  const [peerWork, setPeerWork] = useState<Map<string, TeacherVerdictSource>>(new Map());
 
   const load = useCallback(async () => {
     const supabase = getBrowserSupabase();
@@ -69,6 +66,7 @@ export function PracticalSessionsTab() {
       supabase.from("practical_attempts").select(ATTEMPT_MONITOR_COLUMNS).order("created_at", { ascending: true }).limit(500),
     ]);
     setTasks(taskRes.tasks.filter((t) => t.is_ready));
+    setAllTasks(taskRes.tasks);
 
     const withPeer = await supabase
       .from("practical_sessions")
@@ -98,20 +96,41 @@ export function PracticalSessionsTab() {
     if (hasPeer) {
       const peerRes = await supabase
         .from("practical_peer_reviews")
-        .select("id, session_id, reviewer_attempt_id, target_attempt_id, code, checks, submitted_at")
+        .select("id, session_id, reviewer_attempt_id, target_attempt_id, code, checks, comment, assigned_at, submitted_at")
         .order("assigned_at", { ascending: true })
         .limit(5000);
-      setPeerRows(
-        (peerRes.data ?? []).map((r) => ({
-          id: r.id,
-          sessionId: r.session_id,
-          reviewerId: r.reviewer_attempt_id,
-          targetId: r.target_attempt_id,
-          code: r.code,
-          checks: parsePeerChecks(r.checks),
-          submittedAt: r.submitted_at,
-        })),
-      );
+      const list: PeerRow[] = (peerRes.data ?? []).map((r) => ({
+        id: r.id,
+        sessionId: r.session_id,
+        reviewerId: r.reviewer_attempt_id,
+        targetId: r.target_attempt_id,
+        code: r.code,
+        checks: parsePeerChecks(r.checks),
+        comment: r.comment,
+        assignedAt: r.assigned_at,
+        submittedAt: r.submitted_at,
+      }));
+      setPeerRows(list);
+      const targetIds = [...new Set(list.map((r) => r.targetId))];
+      if (targetIds.length > 0) {
+        const workRes = await supabase
+          .from("practical_attempts")
+          .select("id, auto_results, auto_checked_at, overrides, manual_scores")
+          .in("id", targetIds);
+        setPeerWork(
+          new Map(
+            (workRes.data ?? []).map((w) => [
+              w.id,
+              {
+                auto_results: (Array.isArray(w.auto_results) ? w.auto_results : []) as AutoResult[],
+                auto_checked_at: w.auto_checked_at,
+                overrides: (Array.isArray(w.overrides) ? w.overrides : []) as TestOverride[],
+                manual_scores: (Array.isArray(w.manual_scores) ? w.manual_scores : []) as ManualScore[],
+              },
+            ]),
+          ),
+        );
+      }
     }
   }, []);
 
@@ -415,31 +434,35 @@ export function PracticalSessionsTab() {
                       Kto czyją pracę ocenił ({peersDone}/{peers.length} wysłanych)
                     </summary>
                     <p className="mt-1 text-xs text-muted">
-                      Ocena koleżeńska nie zmienia wyników. Zgodność z Twoją oceną zobaczysz w sprawdzaniu pracy (zakładka
-                      Prace).
+                      Ocena koleżeńska nie zmienia wyników. Kliknij wiersz, żeby zobaczyć ocenę każdej pozycji obok
+                      Twojej oceny i automatu, komentarz oraz czas oceniania.
                     </p>
                     <ul className="mt-2 space-y-1.5 text-sm">
                       {peers.map((p) => {
-                        const met = p.checks.filter((c) => c.met).length;
-                        const uniform = p.submittedAt ? uniformVerdict(p.checks) : null;
+                        const peerTask = allTasks.find((t) => t.id === s.task_id);
+                        const work = peerWork.get(p.targetId);
                         return (
-                          <li key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="font-medium">{nameOf(p.reviewerId)}</span>
-                            <span className="text-muted">→ praca</span>
-                            <span>{nameOf(p.targetId)}</span>
-                            <span className="chip">{p.code}</span>
-                            {p.submittedAt ? (
-                              <span className="chip">
-                                spełnia {met}/{p.checks.length}
-                              </span>
-                            ) : (
-                              <span className="chip border-warn/40 text-warn">ocenia…</span>
-                            )}
-                            {uniform && (
-                              <span className="chip border-danger/50 bg-danger/10 text-danger" title="Możliwa ocena losowa lub nieuczciwa">
-                                <AlertTriangle size={12} aria-hidden /> {UNIFORM_LABEL[uniform]}
-                              </span>
-                            )}
+                          <li key={p.id}>
+                            <details className="group rounded-lg border border-white/[0.06]">
+                              <summary className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5">
+                                <span className="font-medium">{nameOf(p.reviewerId)}</span>
+                                <span className="text-muted">→ praca</span>
+                                <span>{nameOf(p.targetId)}</span>
+                                <span className="chip">{p.code}</span>
+                                <PeerReviewSummary review={p} task={peerTask} work={work} />
+                                {p.submittedAt && p.comment.trim() && <span className="chip">komentarz</span>}
+                              </summary>
+                              <div className="border-t border-white/[0.06] p-2.5">
+                                <PeerReviewDetail
+                                  review={p}
+                                  task={peerTask}
+                                  work={work}
+                                  reviewerName={nameOf(p.reviewerId)}
+                                  targetName={nameOf(p.targetId)}
+                                  showWho={false}
+                                />
+                              </div>
+                            </details>
                           </li>
                         );
                       })}
