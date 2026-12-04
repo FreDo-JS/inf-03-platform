@@ -10,6 +10,7 @@ import type { RunProgress } from "@/lib/practical/runner";
 import type { Json } from "@/types/db";
 import type { ManualScore, PracticalAttemptRow, PracticalSessionRow, PracticalTaskRow, TestOverride } from "@/types/practical";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, Link2, SkipForward, X } from "lucide-react";
+import { confirmDialog } from "@/lib/dialog";
 
 /** Miejsce pracy w kolejce sprawdzania i przejścia do sąsiednich prac. */
 export type ReviewQueue = {
@@ -58,9 +59,19 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
   const dirty = JSON.stringify([overrides, scores, comment]) !== saved.current;
 
   /** Przejście do innej pracy; przy niezapisanych zmianach pytamy, żeby ich nie zgubić. */
-  const leave = (go: (() => void) | undefined) => {
+  const leave = async (go: (() => void) | undefined) => {
     if (!go) return;
-    if (dirty && !window.confirm("Masz niezapisane zmiany w ocenie tej pracy. Przejść dalej bez zapisu?")) return;
+    if (
+      dirty &&
+      !(await confirmDialog({
+        title: "Niezapisane zmiany",
+        message: "Masz niezapisane zmiany w ocenie tej pracy. Przejść dalej bez zapisu?",
+        confirmLabel: "Przejdź bez zapisu",
+        cancelLabel: "Zostań",
+        tone: "danger",
+      }))
+    )
+      return;
     go();
   };
 
@@ -155,13 +166,13 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
     <div className="space-y-4">
       <div className="card flex flex-wrap items-center justify-between gap-3 p-3" role="navigation" aria-label="Kolejka sprawdzania">
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="btn-ghost btn-sm" onClick={() => leave(queue.onPrev)} disabled={!queue.onPrev}>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => void leave(queue.onPrev)} disabled={!queue.onPrev}>
             <ArrowLeft size={14} aria-hidden /> Poprzednia
           </button>
           <span className="font-mono text-sm text-muted" aria-live="polite">
             {queue.position} / {queue.total}
           </span>
-          <button type="button" className="btn-ghost btn-sm" onClick={() => leave(queue.onNext)} disabled={!queue.onNext}>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => void leave(queue.onNext)} disabled={!queue.onNext}>
             Następna <ArrowRight size={14} aria-hidden />
           </button>
         </div>
@@ -172,7 +183,7 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
           <button
             type="button"
             className="btn-ghost btn-sm"
-            onClick={() => leave(queue.onNextToReview)}
+            onClick={() => void leave(queue.onNextToReview)}
             disabled={!queue.onNextToReview}
             title="Przejdź do najbliższej pracy, która czeka na ocenę"
           >
@@ -214,7 +225,7 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
                   key={s.id}
                   type="button"
                   className="chip border-warn/40 text-warn transition hover:bg-warn/10"
-                  onClick={() => leave(() => onOpenOther(s.id))}
+                  onClick={() => void leave(() => onOpenOther(s.id))}
                   title="Otwórz tę pracę. Podobieństwo to podpowiedź, nie dowód — zadanie narzuca wiele elementów."
                 >
                   {s.name} · {s.percent}%
@@ -224,7 +235,7 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-ghost btn-sm" onClick={() => leave(onClose)}>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => void leave(onClose)}>
             <ArrowLeft size={14} aria-hidden /> lista prac
           </button>
           {/* Uczeń nie dostaje linku do wyniku (po oddaniu ekran wraca do wyboru

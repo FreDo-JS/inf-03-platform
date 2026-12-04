@@ -8,6 +8,7 @@ import { TEST_SUMMARY_COLUMNS, pluralPytania, toSummaries, type TestSummary } fr
 import { isUuid, validatePin } from "@/lib/validation";
 import { PinPresenter } from "./PinPresenter";
 import { Calendar, Check, ExternalLink, MonitorPlay, RefreshCw, Timer } from "lucide-react";
+import { confirmDialog } from "@/lib/dialog";
 
 type TestWithPin = TestSummary & { pin: string | null };
 
@@ -49,7 +50,14 @@ export function TestsTab() {
 
   const rotatePin = async (t: TestWithPin) => {
     if (busyId || !isUuid(t.id)) return;
-    if (!window.confirm(`Wygenerować nowy PIN dla „${t.title}”? Stary PIN przestanie działać (rozpoczęte testy dokończą się normalnie).`)) return;
+    if (
+      !(await confirmDialog({
+        title: "Nowy PIN?",
+        message: `Wygenerować nowy PIN dla „${t.title}”? Stary PIN przestanie działać (rozpoczęte testy dokończą się normalnie).`,
+        confirmLabel: "Wygeneruj PIN",
+      }))
+    )
+      return;
     setBusyId(t.id);
     setError(null);
     const { data, error: dbError } = await getBrowserSupabase().rpc("set_test_pin", { p_test_id: t.id });
@@ -76,7 +84,15 @@ export function TestsTab() {
 
   const remove = async (t: TestWithPin) => {
     if (busyId || !isUuid(t.id)) return;
-    if (!window.confirm(`Usunąć test „${t.title}”? Wyniki uczniów zostaną zachowane.`)) return;
+    if (
+      !(await confirmDialog({
+        title: "Usunąć test?",
+        message: `Usunąć test „${t.title}”? Wyniki uczniów zostaną zachowane.`,
+        confirmLabel: "Usuń test",
+        tone: "danger",
+      }))
+    )
+      return;
     setBusyId(t.id);
     setError(null);
     const { error: dbError } = await getBrowserSupabase().from("tests").delete().eq("id", t.id);

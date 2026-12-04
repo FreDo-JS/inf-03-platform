@@ -8,6 +8,7 @@ import { fetchTasks, saveTask } from "@/lib/practical/tasks";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import type { AttemptState, PracticalTaskRow, ProjectFile } from "@/types/practical";
 import { Copy, Download, Eye, Timer, Upload, X } from "lucide-react";
+import { confirmDialog } from "@/lib/dialog";
 
 /** Sztuczny stan podejścia — podgląd IDE zadania, bez sesji i bez zapisu. */
 function previewState(task: PracticalTaskRow): AttemptState {
@@ -65,7 +66,15 @@ export function PracticalTasksTab() {
   }, [load]);
 
   const remove = async (task: PracticalTaskRow) => {
-    if (!window.confirm(`Usunąć zadanie „${task.title}”? Sesji opartych na nim nie da się usunąć.`)) return;
+    if (
+      !(await confirmDialog({
+        title: "Usunąć zadanie?",
+        message: `Usunąć zadanie „${task.title}”? Sesji opartych na nim nie da się usunąć.`,
+        confirmLabel: "Usuń zadanie",
+        tone: "danger",
+      }))
+    )
+      return;
     const { error: delError } = await getBrowserSupabase().from("practical_tasks").delete().eq("id", task.id);
     if (delError) {
       setError("Nie udało się usunąć zadania (może istnieć sesja, która z niego korzysta).");

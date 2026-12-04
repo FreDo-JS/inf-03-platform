@@ -7,6 +7,7 @@ import { getBrowserSupabase } from "@/lib/supabase/client";
 import { formatDuration } from "@/lib/tests";
 import type { AttemptRow, EndedReason } from "@/types/db";
 import { RefreshCw, Trash2 } from "lucide-react";
+import { confirmDialog } from "@/lib/dialog";
 
 // Powód zakończenia podejścia. „Zmiana karty" to sygnał do sprawdzenia,
 // nie dowód ściągania — wykrywa tylko przełączenie karty w tej przeglądarce.
@@ -96,7 +97,15 @@ export function ResultsTab() {
   const usunJeden = async (r: AttemptRow) => {
     if (usuwanie !== null) return;
     const kiedy = new Date(r.created_at).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" });
-    if (!window.confirm(`Usunąć wynik: ${r.student_name} — ${r.test_title} (${kiedy})?\n\nTej operacji nie da się cofnąć.`)) return;
+    if (
+      !(await confirmDialog({
+        title: "Usunąć wynik?",
+        message: `Usunąć wynik: ${r.student_name} — ${r.test_title} (${kiedy})?\n\nTej operacji nie da się cofnąć.`,
+        confirmLabel: "Usuń wynik",
+        tone: "danger",
+      }))
+    )
+      return;
 
     setUsuwanie(r.id);
     setError(null);
@@ -112,7 +121,15 @@ export function ResultsTab() {
   const usunWidoczne = async () => {
     if (usuwanie !== null || visible.length === 0) return;
     const czego = filter.trim() === "" ? "WSZYSTKIE wyniki" : `wyniki pasujące do filtru „${filter.trim()}”`;
-    if (!window.confirm(`Usunąć ${czego} — ${visible.length} wpisów?\n\nTej operacji nie da się cofnąć.`)) return;
+    if (
+      !(await confirmDialog({
+        title: "Usunąć wyniki?",
+        message: `Usunąć ${czego} — ${visible.length} wpisów?\n\nTej operacji nie da się cofnąć.`,
+        confirmLabel: `Usuń ${visible.length}`,
+        tone: "danger",
+      }))
+    )
+      return;
 
     setUsuwanie("wiele");
     setError(null);

@@ -12,6 +12,7 @@ import { getBrowserSupabase } from "@/lib/supabase/client";
 import type { Json } from "@/types/db";
 import type { PracticalAttemptRow, PracticalSessionRow, PracticalTaskRow } from "@/types/practical";
 import { Download, Trash2 } from "lucide-react";
+import { confirmDialog } from "@/lib/dialog";
 
 const ATTEMPT_COLUMNS =
   "id, session_id, student_name, result_token, files, last_saved_at, status, submitted_at, ended_reason, tab_switch_count, large_paste_count, auto_results, auto_checked_at, overrides, manual_scores, teacher_comment, final_percent, published_at, created_at" as const;
@@ -184,7 +185,14 @@ export function PracticalWorksTab() {
   const publishAllReviewed = async () => {
     const ready = attempts.filter((a) => a.published_at === null && a.final_percent !== null);
     if (ready.length === 0) return;
-    if (!window.confirm(`Opublikować ${ready.length} ocenionych prac?`)) return;
+    if (
+      !(await confirmDialog({
+        title: "Opublikować wyniki?",
+        message: `Opublikować ${ready.length} ocenionych prac?`,
+        confirmLabel: "Opublikuj",
+      }))
+    )
+      return;
     setBusy(true);
     for (const a of ready) await publish(a, true);
     setBusy(false);
@@ -274,7 +282,15 @@ export function PracticalWorksTab() {
    */
   const deleteAttempt = async (a: PracticalAttemptRow) => {
     if (busy) return;
-    if (!window.confirm(`Usunąć pracę: ${a.student_name}?\n\nPliki i ocena znikną z bazy. Tej operacji nie da się cofnąć.`)) return;
+    if (
+      !(await confirmDialog({
+        title: "Usunąć pracę?",
+        message: `Usunąć pracę: ${a.student_name}?\n\nPliki i ocena znikną z bazy. Tej operacji nie da się cofnąć.`,
+        confirmLabel: "Usuń pracę",
+        tone: "danger",
+      }))
+    )
+      return;
 
     setBusy(true);
     setError(null);

@@ -6,6 +6,7 @@ import { friendlyError } from "@/lib/errors";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import type { PlanTeacherRow, SubjectRow } from "@/types/db";
 import { Plus, Trash2, X } from "lucide-react";
+import { confirmDialog } from "@/lib/dialog";
 
 /**
  * Przydział przedmiotów: kto co prowadzi.
@@ -177,7 +178,15 @@ export function TeachersTab() {
 
   const usunNauczyciela = async (t: PlanTeacherRow) => {
     if (busy) return;
-    if (!window.confirm(`Usunąć z planu: ${t.name}?\n\nZnikną też jego krzyżyki przy przedmiotach.`)) return;
+    if (
+      !(await confirmDialog({
+        title: "Usunąć nauczyciela z planu?",
+        message: `Usunąć z planu: ${t.name}?\n\nZnikną też jego krzyżyki przy przedmiotach.`,
+        confirmLabel: "Usuń",
+        tone: "danger",
+      }))
+    )
+      return;
     setBusy(true);
     setError(null);
     const { error: dbError } = await getBrowserSupabase().from("plan_teachers").delete().eq("id", t.id);

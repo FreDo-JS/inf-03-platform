@@ -10,6 +10,7 @@ import { PEER_HONESTY_WARNING, UNIFORM_LABEL, uniformVerdict } from "@/lib/pract
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import type { PeerCheck, PeerState } from "@/types/practical";
 import { Check, ChevronDown, ChevronRight, CircleCheckBig, Hourglass, ShieldAlert, Users, X } from "lucide-react";
+import { confirmDialog } from "@/lib/dialog";
 
 /** Tyle samo co limit w practical_peer_submit. */
 const COMMENT_MAX = 1000;
@@ -168,7 +169,16 @@ export function PeerReview({ token, studentName, onRelease }: Props) {
     const question = uniform
       ? `Oceniłeś ${UNIFORM_LABEL[uniform]}.\n\n${PEER_HONESTY_WARNING}\n\nCzy na pewno ta praca tak wygląda? Wysłanej oceny nie można zmienić.`
       : "Wysłać ocenę? Po wysłaniu nie można jej zmienić.";
-    if (!window.confirm(question)) return;
+    if (
+      !(await confirmDialog({
+        title: uniform ? "Sprawdź swoją ocenę" : "Wysłać ocenę?",
+        message: question,
+        confirmLabel: "Wyślij ocenę",
+        cancelLabel: "Wracam do oceniania",
+        tone: uniform ? "danger" : "default",
+      }))
+    )
+      return;
     setSending(true);
     setError(null);
     const { error: rpcError } = await getBrowserSupabase().rpc("practical_peer_submit", {

@@ -6,6 +6,7 @@ import { PracticeResults } from "@/components/practical/PracticeResults";
 import { runAutoTests } from "@/lib/practical/runner";
 import { validateFiles } from "@/lib/practical/validation";
 import type { AttemptState, AutoResult, PracticeTask, ProjectFile } from "@/types/practical";
+import { confirmDialog } from "@/lib/dialog";
 
 const storageKey = (taskId: string) => `inf03.cwiczenie.${taskId}`;
 
@@ -83,8 +84,16 @@ export function PracticeWorkspace({ task }: { task: PracticeTask }) {
     setRunId((n) => n + 1);
   }, [files, running, task.tests, task.runtime]);
 
-  const reset = useCallback(() => {
-    if (!window.confirm("Wrócić do pliku startowego? Twoje zmiany w tym zadaniu zostaną usunięte.")) return;
+  const reset = useCallback(async () => {
+    if (
+      !(await confirmDialog({
+        title: "Zacząć od nowa?",
+        message: "Wrócić do pliku startowego? Twoje zmiany w tym zadaniu zostaną usunięte.",
+        confirmLabel: "Wróć do startu",
+        tone: "danger",
+      }))
+    )
+      return;
     setFiles(task.files);
     setResults(null);
     setRestored(false);
@@ -138,7 +147,7 @@ export function PracticeWorkspace({ task }: { task: PracticeTask }) {
       practice={{
         onRunTests: () => void runTests(),
         running,
-        onReset: reset,
+        onReset: () => void reset(),
         exitHref: "/praktyka/cwiczenia",
         badge: results ? `${passed}/${task.tests.length}` : null,
         runId,

@@ -12,6 +12,7 @@ import type { TeacherVerdictSource } from "@/lib/practical/peer";
 import { PeerReviewDetail, PeerReviewSummary, type PeerReviewView } from "@/components/admin/practical/PeerReviewDetail";
 import type { AutoResult, ManualScore, TestOverride } from "@/types/practical";
 import { MonitorPlay, Timer, Trash2, Users } from "lucide-react";
+import { confirmDialog } from "@/lib/dialog";
 
 type PeerRow = PeerReviewView & { sessionId: string };
 
@@ -191,7 +192,12 @@ export function PracticalSessionsTab() {
     const next = !session.peer_review;
     if (
       !next &&
-      !window.confirm("Wyłączyć ocenianie koleżeńskie? Uczniowie, którzy jeszcze oceniają, nie będą mogli wysłać oceny.")
+      !(await confirmDialog({
+        title: "Wyłączyć ocenę koleżeńską?",
+        message: "Wyłączyć ocenianie koleżeńskie? Uczniowie, którzy jeszcze oceniają, nie będą mogli wysłać oceny.",
+        confirmLabel: "Wyłącz",
+        tone: "danger",
+      }))
     )
       return;
     setBusy(true);
@@ -202,7 +208,14 @@ export function PracticalSessionsTab() {
   };
 
   const startSession = async (session: PracticalSessionRow) => {
-    if (!window.confirm(`Rozpocząć sesję dla klasy ${session.class_name}? Od tej chwili liczy się czas dla wszystkich.`)) return;
+    if (
+      !(await confirmDialog({
+        title: "Rozpocząć sesję?",
+        message: `Rozpocząć sesję dla klasy ${session.class_name}? Od tej chwili liczy się czas dla wszystkich.`,
+        confirmLabel: "Start",
+      }))
+    )
+      return;
     setBusy(true);
     const { error: rpcError } = await getBrowserSupabase().rpc("practical_start_session", { p_session_id: session.id });
     setBusy(false);
@@ -211,7 +224,15 @@ export function PracticalSessionsTab() {
   };
 
   const finishSession = async (session: PracticalSessionRow) => {
-    if (!window.confirm("Zakończyć sesję dla wszystkich? Prace w toku zostaną oddane automatycznie.")) return;
+    if (
+      !(await confirmDialog({
+        title: "Zakończyć sesję?",
+        message: "Zakończyć sesję dla wszystkich? Prace w toku zostaną oddane automatycznie.",
+        confirmLabel: "Zakończ sesję",
+        tone: "danger",
+      }))
+    )
+      return;
     setBusy(true);
     const { error: rpcError } = await getBrowserSupabase().rpc("practical_finish_session", { p_session_id: session.id });
     setBusy(false);
@@ -231,7 +252,15 @@ export function PracticalSessionsTab() {
       prace === 0
         ? "Usunąć tę sesję?"
         : `Usunąć tę sesję razem z ${prace} pracami uczniów?\n\nPrace znikną z bazy bezpowrotnie — jeśli są potrzebne, najpierw wyeksportuj je do CSV w zakładce Prace.`;
-    if (!window.confirm(`${ostrzezenie}\n\nTej operacji nie da się cofnąć.`)) return;
+    if (
+      !(await confirmDialog({
+        title: "Usunąć sesję?",
+        message: `${ostrzezenie}\n\nTej operacji nie da się cofnąć.`,
+        confirmLabel: "Usuń sesję",
+        tone: "danger",
+      }))
+    )
+      return;
 
     setBusy(true);
     setError(null);

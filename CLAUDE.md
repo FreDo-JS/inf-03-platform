@@ -602,6 +602,12 @@ każdemu dziecku, także pozycjonowanemu `fixed`. Tło modala zaczynało się wt
 poniżej krawędzi okna (w oknie z PIN-em 16 px, bo tam był `space-y-4`) i nie przykrywało
 góry strony. Portal przenosi warstwę do `body`, więc żaden kontener jej nie dotyka.
 
+**Bez `window.confirm` / `window.alert`.** Pytania o decyzję idą przez `confirmDialog({ title, message,
+confirmLabel, tone })` z `lib/dialog.ts` (`if (!(await confirmDialog(…))) return;`), komunikaty przez `alertDialog`.
+Okno rysuje jeden `DialogHost` w `app/layout.tsx` (Portal, `z-50`: nad IDE, pod ostrzeżeniem nadzoru `z-[60]`).
+`tone: "danger"` przy usuwaniu i operacjach nieodwracalnych — czerwony przycisk, fokus na „Anuluj”. Natywne okno
+dodatkowo może zabierać fokus stronie, a na egzaminie nadzór liczy utratę fokusu jako opuszczenie okna.
+
 **Realtime**: każdy hook musi mieć unikalną nazwę kanału (`useId()`), inaczej leci
 „cannot add postgres_changes callbacks after subscribe()".
 

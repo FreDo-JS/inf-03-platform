@@ -6,6 +6,7 @@ import { teacherNames } from "@/components/TeacherMark";
 import { friendlyError } from "@/lib/errors";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { CLASS_NAMES, type ProgressLogRow, type SubtopicRow, type TeacherRow } from "@/types/db";
+import { confirmDialog, alertDialog } from "@/lib/dialog";
 
 type Props = {
   subtopics: SubtopicRow[];
@@ -75,10 +76,18 @@ export function LogTab({ subtopics, teachers = [] }: Props) {
     const granica = new Date(Date.now() - dni * 86_400_000);
     const ile = (rows ?? []).filter((r) => new Date(r.at) < granica).length;
     if (ile === 0) {
-      window.alert(`Nie ma wpisów starszych niż ${dni} dni.`);
+      await alertDialog({ title: "Nie ma czego usuwać", message: `Nie ma wpisów starszych niż ${dni} dni.` });
       return;
     }
-    if (!window.confirm(`Usunąć ${ile} wpisów starszych niż ${dni} dni?\n\nTej operacji nie da się cofnąć.`)) return;
+    if (
+      !(await confirmDialog({
+        title: "Wyczyścić dziennik?",
+        message: `Usunąć ${ile} wpisów starszych niż ${dni} dni?\n\nTej operacji nie da się cofnąć.`,
+        confirmLabel: "Usuń wpisy",
+        tone: "danger",
+      }))
+    )
+      return;
 
     setSprzatanie(true);
     setError(null);

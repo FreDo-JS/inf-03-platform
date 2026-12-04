@@ -34,6 +34,7 @@ import type {
   ProjectFile,
 } from "@/types/practical";
 import { ArrowRight, CircleCheckBig, Lock, Timer, User } from "lucide-react";
+import { confirmDialog } from "@/lib/dialog";
 
 const TOKEN_KEY = "inf03.practical.token";
 const AUTOSAVE_DEBOUNCE_MS = 3000;
@@ -501,15 +502,18 @@ export function PracticalStudent() {
     setPhase("working");
   };
 
-  const confirmSubmit = () => {
+  const confirmSubmit = async () => {
     const left =
       remainingSec > 0
         ? `Do końca zostało jeszcze ${formatClock(remainingSec)}. `
         : "";
     if (
-      window.confirm(
-        `${left}Zakończyć podejście i oddać pracę? Po oddaniu nie można już nic zmienić.`,
-      )
+      await confirmDialog({
+        title: "Oddać pracę?",
+        message: `${left}Zakończyć podejście i oddać pracę? Po oddaniu nie można już nic zmienić.`,
+        confirmLabel: "Oddaj pracę",
+        cancelLabel: "Wracam do pracy",
+      })
     )
       void submit("completed");
   };
@@ -541,7 +545,7 @@ export function PracticalStudent() {
           remainingSec={remainingSec}
           saveStatus={saveStatus}
           lastSavedAt={lastSavedAt}
-          onSubmit={confirmSubmit}
+          onSubmit={() => void confirmSubmit()}
           submitting={submitting}
           onLargePaste={onLargePaste}
         />

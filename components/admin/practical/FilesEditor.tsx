@@ -5,6 +5,7 @@ import { CodeEditor, languageForFile } from "@/components/practical/CodeEditor";
 import { isProjectFileName } from "@/lib/practical/validation";
 import type { ProjectFile } from "@/types/practical";
 import { X } from "lucide-react";
+import { confirmDialog } from "@/lib/dialog";
 
 type Props = {
   files: ProjectFile[];
@@ -37,8 +38,8 @@ export function FilesEditor({ files, onChange, label, hint, height = 260 }: Prop
     setError(null);
   };
 
-  const removeFile = (name: string) => {
-    if (!window.confirm(`Usunąć plik ${name}?`)) return;
+  const removeFile = async (name: string) => {
+    if (!(await confirmDialog({ title: "Usunąć plik?", message: `Usunąć plik ${name}?`, confirmLabel: "Usuń", tone: "danger" }))) return;
     const next = files.filter((f) => f.name !== name);
     onChange(next);
     if (active === name) setActive(next[0]?.name ?? "");
@@ -94,7 +95,7 @@ export function FilesEditor({ files, onChange, label, hint, height = 260 }: Prop
                 </button>
                 <button
                   type="button"
-                  onClick={() => removeFile(f.name)}
+                  onClick={() => void removeFile(f.name)}
                   className="rounded-r-lg px-1.5 py-1.5 text-xs text-muted hover:text-danger"
                   aria-label={`Usuń ${f.name}`}
                 >

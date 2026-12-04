@@ -7,6 +7,7 @@ import { getBrowserSupabase } from "@/lib/supabase/client";
 import { LIMITS, isSubtopicId, safeLinkUrl, validateLinkLabel, validateLinkUrl, validateSortOrder } from "@/lib/validation";
 import { QUALIFICATIONS, QUALIFICATION_LABEL, type CategoryRow, type Qualification, type SubtopicLinkRow, type SubtopicRow } from "@/types/db";
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { confirmDialog } from "@/lib/dialog";
 
 type Props = {
   categories: CategoryRow[];
@@ -132,7 +133,7 @@ export function LinksTab({ categories, subtopics }: Props) {
 
   const remove = async (l: SubtopicLinkRow) => {
     if (busy) return;
-    if (!window.confirm(`Usunąć materiał „${l.label}”?`)) return;
+    if (!(await confirmDialog({ title: "Usunąć materiał?", message: `Usunąć materiał „${l.label}”?`, confirmLabel: "Usuń", tone: "danger" }))) return;
     setBusy(true);
     setError(null);
     const { error: dbError } = await getBrowserSupabase().from("subtopic_links").delete().eq("id", l.id);
