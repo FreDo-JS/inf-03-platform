@@ -119,11 +119,11 @@ console.log("\n== 3. UCZEŃ I ZALOGOWANY NIE-NAUCZYCIEL ==");
   await jako("admin");
   await db.exec(`insert into progress(class_name, subtopic_id) values ('2a', 'html-struktura') on conflict do nothing`);
   await jakoWlasciciel();
-  const WRAZLIWE = ["admins", "admin_invites", "attempts", "join_rate_limits", "pin_failures", "plan_teachers",
+  const WRAZLIWE = ["admins", "admin_invites", "attempts", "diagnostic_attempts", "diagnostic_tests", "join_rate_limits", "pin_failures", "plan_teachers",
     "practical_attempts", "practical_events", "practical_peer_reviews", "practical_sessions", "practical_tasks", "progress_log",
     "teacher_subjects", "test_keys", "test_sessions"];
   // tabele, w których coś musi być, żeby test miał sens
-  const PUSTE_OK = new Set(["attempts", "join_rate_limits", "pin_failures", "practical_attempts", "practical_events",
+  const PUSTE_OK = new Set(["attempts", "diagnostic_attempts", "join_rate_limits", "pin_failures", "practical_attempts", "practical_events",
     "practical_peer_reviews", "practical_sessions", "test_sessions"]);
   for (const t of WRAZLIWE) {
     await jakoWlasciciel();
@@ -190,7 +190,10 @@ console.log("\n== 4. FUNKCJE ==");
   const anon = (await wiersze(`select p.proname n from pg_proc p join pg_namespace s on s.oid=p.pronamespace
     where s.nspname='public' and has_function_privilege('anon', p.oid, 'execute') order by 1`)).map((r) => r.n);
   const DOZWOLONE_DLA_UCZNIA = [
-    "begin_session", "grant_admin_on_signup", "is_admin", "open_test", "practical_attempt_state", "practical_clean_name",
+    "begin_session",
+    // test diagnostyczny w zakładce Teoria (048): pytania bez klucza i oddanie z oceną po stronie serwera
+    "diagnostic_get", "diagnostic_submit",
+    "grant_admin_on_signup", "is_admin", "open_test", "practical_attempt_state", "practical_clean_name",
     "practical_criteria_valid", "practical_event", "practical_filename_valid", "practical_files_valid", "practical_join",
     // tryb ćwiczeniowy (029): lista i zadanie oznaczone flagą practice, bez rozwiązania wzorcowego
     "practical_practice_list", "practical_practice_task",

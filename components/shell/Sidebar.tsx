@@ -5,6 +5,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import {
   BarChart3,
+  BookOpen,
+  ClipboardCheck,
   ClipboardList,
   Code2,
   FileCode2,
@@ -29,6 +31,7 @@ type NavItem = { href: string; label: string; icon: LucideIcon };
 
 const MAIN: NavItem[] = [
   { href: "/roadmap", label: "Mapa nauki", icon: Map },
+  { href: "/teoria", label: "Teoria", icon: BookOpen },
   { href: "/testy", label: "Testy", icon: ClipboardList },
   { href: "/praktyka", label: "Praktyka", icon: Code2 },
   { href: "/admin", label: "Panel", icon: Settings },
@@ -42,6 +45,7 @@ export const ADMIN_SECTIONS = [
   { id: "tests", label: "Testy i PIN-y", icon: ListChecks },
   { id: "new", label: "Nowy test", icon: FilePlus2 },
   { id: "results", label: "Wyniki", icon: Trophy },
+  { id: "diag", label: "Diagnoza", icon: ClipboardCheck },
   { id: "log", label: "Logi", icon: History },
   { id: "ptasks", label: "Zadania praktyczne", icon: FileCode2 },
   { id: "psessions", label: "Sesje", icon: MonitorPlay },

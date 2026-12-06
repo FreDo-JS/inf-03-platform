@@ -16,6 +16,9 @@ const BY_MESSAGE: Record<string, string> = {
   session_invalid: "Sesja testu wygasła. Wpisz PIN ponownie.",
   session_used: "Ta sesja została już rozpoczęta. Wpisz PIN ponownie.",
   session_expired: "Czas na przesłanie odpowiedzi minął.",
+  // test diagnostyczny (048)
+  invalid_class: "Wybierz swoją klasę z listy.",
+  rate_limited: "Za dużo podejść w krótkim czasie. Odczekaj minutę i spróbuj ponownie.",
 };
 
 export function friendlyError(err: MaybeError, fallback = "Coś poszło nie tak. Spróbuj ponownie."): string {

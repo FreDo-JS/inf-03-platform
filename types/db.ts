@@ -1,5 +1,7 @@
 // Typy bazy danych (odpowiadają supabase/schema.sql).
 
+import type { DiagnosticAttemptRow, DiagnosticTestRow } from "@/types/diagnostic";
+
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 /** Kwalifikacje obsługiwane przez aplikację. Klasa decyduje, którą uczeń widzi. */
@@ -378,6 +380,9 @@ export type Database = {
       >;
       // przydziały i oceny koleżeńskie (046) — wiersze tworzą funkcje ucznia, nauczyciel czyta i kasuje
       practical_peer_reviews: Table<PracticalPeerReviewRowDb, never, never>;
+      // test diagnostyczny w zakładce Teoria (048) — tylko nauczyciel; uczeń wyłącznie przez funkcje
+      diagnostic_tests: Table<DiagnosticTestRow, never, never>;
+      diagnostic_attempts: Table<DiagnosticAttemptRow & { ip_hash: string }, never, never>;
     };
     Views: {
       teachers: { Row: TeacherRow; Relationships: [] };
@@ -431,6 +436,12 @@ export type Database = {
       // ocenianie koleżeńskie (046)
       practical_peer_state: { Args: { p_token: string }; Returns: Json };
       practical_peer_submit: { Args: { p_token: string; p_checks: Json; p_comment?: string }; Returns: Json };
+      // test diagnostyczny (048)
+      diagnostic_get: { Args: { p_test: string }; Returns: Json };
+      diagnostic_submit: {
+        Args: { p_test: string; p_name: string; p_class: string; p_answers: Json; p_duration_sec?: number };
+        Returns: Json;
+      };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

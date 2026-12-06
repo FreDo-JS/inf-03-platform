@@ -9,6 +9,7 @@ import type { CategoryRow, ProgressRow, SubtopicRow, TeacherRow } from "@/types/
 import { PracticalSessionsTab } from "./practical/PracticalSessionsTab";
 import { PracticalTasksTab } from "./practical/PracticalTasksTab";
 import { PracticalWorksTab } from "./practical/PracticalWorksTab";
+import { DiagnosticTab } from "./DiagnosticTab";
 import { LinksTab } from "./LinksTab";
 import { LogTab } from "./LogTab";
 import { NewTestTab } from "./NewTestTab";
@@ -132,6 +133,7 @@ export function AdminPanel({ email, categories, subtopics, initialProgress, teac
         {tab === "tests" && <TestsTab />}
         {tab === "new" && <NewTestTab />}
         {tab === "results" && <ResultsTab />}
+        {tab === "diag" && <DiagnosticTab />}
         {tab === "log" && <LogTab subtopics={subtopics} teachers={teachers} />}
         {tab === "ptasks" && <PracticalTasksTab />}
         {tab === "psessions" && <PracticalSessionsTab />}

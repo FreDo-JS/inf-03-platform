@@ -33,7 +33,7 @@ Tailwind 3.4 · Supabase (Postgres + Auth + Realtime) · Vercel.
 npm run dev         # predev kopiuje Monaco do public/monaco
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint .
-npm run test:sql    # 30 zestawów (~970 asercji) na PGlite, offline, bez Supabase
+npm run test:sql    # 36 zestawów (~1300 asercji) na PGlite, offline, bez Supabase
 npm run vendor      # Monaco + paczka Reacta do public/ (robi to predev/prebuild)
 npm run build
 ```
@@ -57,6 +57,8 @@ CHECK-i i funkcje. **Każda zmiana w `supabase/*.sql` musi mieć pokrycie w `tes
 | `010_inf04.sql` | druga kwalifikacja: tabela `classes` (FK zamiast list w CHECK-ach), `qualification` w `categories` i `tests`, `create_test` z szóstym argumentem |
 | `011_inf04_seed.sql` | mapa INF.04: 12 kategorii, ponad 50 podtematów, materiały do C# i Reacta |
 | `012_progress_author.sql` | `progress.marked_by` stemplowane triggerem, `admins.display_name`, widok `teachers`, `set_my_display_name()`; naprawia rekurencyjną politykę odczytu `admins` z 008 |
+| `048_test_diagnostyczny.sql` | test diagnostyczny w zakładce **Teoria**: `diagnostic_tests` (pytania, klucz, dział/podtemat/wyjaśnienie przy pytaniu; tylko nauczyciel) i `diagnostic_attempts` (wynik z rozbiciem na działy; nauczyciel czyta i kasuje). Uczeń tylko przez `diagnostic_get` / `diagnostic_submit`, bez PIN-u; ocena w `diagnostic_grade` (logika z `submit_attempt`) |
+| `049_test_diagnostyczny_inf03.sql` | treść testu diagnostycznego INF.03 (60 pytań) — **plik generowany**: `node scripts/testy/diagnostyczny-inf03.mjs` (pisze też `docs/test-diagnostyczny-inf03.md`) |
 | `047_praktyka_zero_jedynkowo.sql` | ocena zero-jedynkowa: **każdy test i kryterium = 1 pkt** (spełnia / nie spełnia). Przelicza stare oceny prac (automat i korekta: zaliczony = 1; kryterium: ≥ połowa punktów = 1), ustawia 1 pkt w zadaniach, liczy procenty od nowa; wyzwalacz `practical_tasks_points_one` ustawia 1 pkt przy każdym zapisie zadania (dlatego ponowne wgranie 007/017/027/038 z wagami się nie wywraca) |
 | `046_praktyka_ocena_kolezenska.sql` | ocenianie koleżeńskie w praktyce: `practical_sessions.peer_review`, tabela `practical_peer_reviews` (tylko nauczyciel), `practical_peer_state` / `practical_peer_submit` dla ucznia (token podejścia). Ocena nie wpływa na wynik; szczegóły w sekcji „Praktyka: ocenianie koleżeńskie” |
 | `045_backend_node_express.sql` | temat 6 działu `inf04-web`: backend w **Node.js + Express** zamiast ASP.NET Core (tytuł, opis działu, linki, notatka). Id podtematu zostaje `inf04-backend-aspnet` (postęp jest do niego przypięty). **Plik generowany**: `node scripts/teoria/backend-node.mjs` z tego samego `.md` co 041; podmienia notatkę tylko, gdy to wciąż wersja o ASP.NET |
@@ -325,6 +327,31 @@ dostaje obrazek razem z pytaniami dopiero po PIN-ie (kolumna `questions` jest dl
 Panel zmniejsza go w przeglądarce do maks. 1200 px i zapisuje jako WebP (`lib/image.ts`). Wyrażenie
 `IMAGE_DATA_URL_RE` w `lib/validation.ts` jest lustrem tego z `questions_valid` — zmieniasz jedno,
 poprawiasz drugie. SVG jest odrzucane celowo (to dokument, może mieć skrypty i odwołania).
+
+## Test diagnostyczny (zakładka Teoria, migracje 048–049)
+
+Zakładka **Teoria** (`/teoria`, w pasku bocznym pod mapą) ma na górze test diagnostyczny INF.03, a pod nim wszystkie
+notatki z teorią pogrupowane działami (to samo `TheoryModal` co na mapie). Ustalenia z użytkownikiem:
+
+- test jest **dostępny swobodnie** — bez PIN-u, bez limitu czasu i podejść, z powrotem do poprzednich pytań; odpowiedzi
+  zapisują się w `localStorage`, więc odświeżenie strony ich nie kasuje;
+- uczeń podaje imię i klasę, a **wynik z rozbiciem na działy trafia do panelu** (sekcja *Diagnoza*, `DiagnosticTab`):
+  średnie działów dla klasy i lista podejść z omówieniem błędów;
+- po oddaniu uczeń widzi poprawne odpowiedzi, wyjaśnienia i listę podtematów do powtórki z przyciskiem do teorii.
+  Dlatego prawdziwą diagnozą jest **pierwsze podejście** — panel domyślnie pokazuje tylko je (`attemptNumbers`).
+
+Pytania pisze się w `scripts/testy/diagnostyczny-inf03.mjs` (dział, podtemat z plikiem teorii, wyjaśnienie). **Błędne
+odpowiedzi mają być bliskie poprawnej, ale jednoznacznie błędne** (prośba nauczyciela): typowe pomyłki i sąsiednie pojęcia,
+nie odpowiedzi „z kosmosu”, i żadnej opcji, która też byłaby prawdziwa — skrypt odrzuca m.in. poprawną odpowiedź wyraźnie
+dłuższą od reszty. Pytanie zamknięte może mieć `kod` (pole `code`, tylko tekst w `<pre>`). Skrypt losuje kolejność opcji
+ze stałym ziarnem (poprawne równo na A–D) i pisze 049; `tests/sql/test-diagnostyczny.mjs` pilnuje świeżości pliku,
+tego, że każde pytanie wskazuje podtemat z teorią, oceny każdego typu i uprawnień.
+
+Ocena siedzi w `diagnostic_grade` — **kopii gałęzi z `submit_attempt`** (031). Zmieniasz zasady oceniania testów,
+poprawiasz oba miejsca. Rozbicie na działy liczy serwer przy oddaniu i zapisuje w podejściu, więc stare wyniki zostają
+poprawne po zmianie treści testu (panel pokazuje wtedy tylko, że szczegóły pytań są niedostępne). Limity: ta sama osoba
+z tej samej klasy raz na minutę, 120 podejść na 10 minut z jednego adresu (pracownia wychodzi jednym IP); adres
+zapisujemy tylko jako skrót.
 
 ## Teoria przy podtematach
 
@@ -653,7 +680,7 @@ i zegar, żeby usiadł kolejny uczeń. Link do wyniku kopiuje nauczyciel w zakł
 ## Po stronie użytkownika (wciąż otwarte)
 
 1. Wkleić `NEXT_PUBLIC_SUPABASE_ANON_KEY` do `.env.local` (przeze mnie skasowany).
-2. Wykonać migracje **003–047** w Supabase SQL Editor — nic z nich nie było testowane
+2. Wykonać migracje **003–049** w Supabase SQL Editor — nic z nich nie było testowane
    na prawdziwej bazie, tylko na PGlite.
 3. Dopisać konta nauczycieli do tabeli `admins` i wyłączyć publiczną rejestrację.
 
