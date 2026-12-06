@@ -85,9 +85,13 @@ export type DiagnosticDraft = {
   stamp: string;
   name: string;
   className: ClassName;
+  /** odpowiedzi pod ORYGINALNYMI indeksami pytań (tak idą do serwera) */
   answers: QuizAnswer[];
+  /** kolejność pytań wylosowana na start podejścia: order[krok] = indeks pytania */
+  order: number[];
   /** kolejność prawej kolumny w pytaniach z parami, wylosowana na start podejścia */
   rightColumns: Record<number, string[]>;
+  /** krok w wylosowanej kolejności — rośnie tylko do przodu (bez cofania) */
   step: number;
   startedAt: number;
 };

@@ -18,6 +18,10 @@
 //   pary         → matching — przeciąganie (drag & drop) par
 //   otwarte      → input    — krótka odpowiedź wpisywana, lista akceptowanych wariantów
 //
+// Podział (ustalony z nauczycielem): podstawy 5, HTML i CSS 6, multimedia 5, GIMP 4, CMS 4, algorytmy 4,
+// JavaScript 4, C++ 4, SQL 10 (5 teoria + 5 do wpisania), PHP 10 (7 praktyka + 3 teoria), bezpieczeństwo 4.
+// HTML/CSS i JS: pół na pół teoria i praktyka (luki w kodzie). Uczeń dostaje pytania w losowej kolejności.
+//
 // Uruchom:  node scripts/testy/diagnostyczny-inf03.mjs
 //   → sprawdza pytania, zapisuje supabase/049_test_diagnostyczny_inf03.sql (dane testu) i
 //     docs/test-diagnostyczny-inf03.md (podgląd z odpowiedziami dla nauczyciela).
@@ -32,10 +36,12 @@ export const PLIK_SQL = "049_test_diagnostyczny_inf03.sql";
 
 export const DZIALY = {
   podstawy: "Przygotowanie do zawodu programisty",
+  "html-css": "HTML i CSS",
   multimedia: "Multimedia i projekt strony",
   grafika: "Grafika komputerowa (GIMP)",
   cms: "CMS",
   algorytmy: "Algorytmy i programowanie strukturalne",
+  javascript: "JavaScript",
   cpp: "Podstawy C++",
   sql: "Bazy danych i SQL",
   php: "PHP",
@@ -43,26 +49,13 @@ export const DZIALY = {
 };
 
 export const PYTANIA = [
-  // ===================================================================== PODSTAWY (8)
+  // ===================================================================== PODSTAWY (5)
   {
     dzial: "podstawy", podtemat: "pod-liczby", typ: "zamkniete",
     text: "Ile wynosi liczba 2F₁₆ zapisana w systemie dziesiętnym?",
     opcje: ["47", "45", "37", "57"],
     poprawna: "47",
     wyjasnienie: "2·16 + F·1 = 32 + 15 = 47. Pułapki: F to 15 (nie 13), a pierwsza cyfra waży 16, nie 10.",
-  },
-  {
-    dzial: "podstawy", podtemat: "pod-liczby", typ: "otwarte",
-    text: "Zapisz liczbę dziesiętną 25 w systemie dwójkowym (same cyfry, bez spacji).",
-    akceptowane: ["11001", "00011001"],
-    wyjasnienie: "25 = 16 + 8 + 1 → 11001₂.",
-  },
-  {
-    dzial: "podstawy", podtemat: "pod-liczby", typ: "zamkniete",
-    text: "Jak wygląda liczba −1 zapisana w 8-bitowym kodzie U2?",
-    opcje: ["11111111", "11111110", "10000001", "10000000"],
-    poprawna: "11111111",
-    wyjasnienie: "U2: odwracamy bity liczby 1 (00000001 → 11111110 — to jest dopiero U1) i dodajemy 1 → 11111111. 10000001 to znak-moduł, 10000000 to −128.",
   },
   {
     dzial: "podstawy", podtemat: "pod-binarne", typ: "otwarte",
@@ -96,12 +89,78 @@ export const PYTANIA = [
     poprawne: ["numer PESEL ucznia", "służbowy adres e-mail jan.kowalski@szkola.pl", "nagranie głosu, po którym da się rozpoznać osobę"],
     wyjasnienie: "Dane osobowe dotyczą osoby fizycznej, którą da się zidentyfikować — także służbowy e-mail z imieniem i nazwiskiem. Dane spółki (osoby prawnej) i zbiorcze statystyki nimi nie są.",
   },
+
+  // ===================================================================== HTML I CSS (6: 3 teoria + 3 praktyka)
   {
-    dzial: "podstawy", podtemat: "pod-cyber", typ: "zamkniete",
-    text: "Uczeń dostał e-mail „z banku” z linkiem do potwierdzenia logowania pod adresem bank-pl.secure-login.com. Jak nazywa się ten rodzaj ataku?",
-    opcje: ["phishing", "pharming", "vishing", "smishing"],
-    poprawna: "phishing",
-    wyjasnienie: "Phishing to fałszywa wiadomość (tu e-mail) z linkiem do podrobionej strony. Vishing idzie telefonem, smishing SMS-em, a pharming podmienia adres w DNS — wtedy wpisany poprawny adres prowadzi na fałszywą stronę.",
+    dzial: "html-css", podtemat: "html-struktura", typ: "pary",
+    text: "Dopasuj znacznik semantyczny HTML5 do fragmentu strony, który powinien otaczać.",
+    pary: [
+      ["header", "nagłówek strony z logo i tytułem"],
+      ["nav", "główne menu z odnośnikami"],
+      ["main", "główna treść strony — jedna na stronie"],
+      ["article", "samodzielny wpis na blogu z komentarzami"],
+      ["aside", "panel boczny z reklamą"],
+      ["footer", "stopka z danymi autora strony"],
+    ],
+    wyjasnienie: "Znaczniki semantyczne opisują rolę fragmentu: header — nagłówek, nav — nawigacja, main — główna treść, article — samodzielna całość, aside — treść poboczna, footer — stopka.",
+  },
+  {
+    dzial: "html-css", podtemat: "css-selektory", typ: "zamkniete",
+    text: "Jaki kolor będzie miał tekst akapitu, jeśli wszystkie poniższe reguły są w tym samym arkuszu?",
+    kod: `<p id="info" class="tekst">Uwaga!</p>
+
+p.tekst { color: orange; }
+#info   { color: green; }
+.tekst  { color: blue; }
+p       { color: red; }`,
+    opcje: ["zielony", "pomarańczowy", "niebieski", "czerwony"],
+    poprawna: "zielony",
+    wyjasnienie: "Wygrywa reguła o największej specyficzności, a nie ta zapisana najniżej: identyfikator (#info) jest silniejszy niż znacznik z klasą (p.tekst), sama klasa i sam znacznik.",
+  },
+  {
+    dzial: "html-css", podtemat: "css-selektory", typ: "zamkniete",
+    text: "Ile pikseli wynosi szerokość elementu liczona od lewej do prawej krawędzi ramki (bez box-sizing)?",
+    kod: `div {
+    width: 300px;
+    padding: 20px;
+    border: 5px solid black;
+    margin: 10px;
+}`,
+    opcje: ["350 px", "370 px", "340 px", "325 px"],
+    poprawna: "350 px",
+    wyjasnienie: "Model pudełkowy: treść 300 + padding 2·20 + ramka 2·5 = 350 px. Margines (wtedy 370) leży poza ramką, a 340 i 325 to policzenie paddingu lub ramki tylko raz albo wcale.",
+  },
+  {
+    dzial: "html-css", podtemat: "css-uklad", typ: "luki",
+    text: "Blok z aktualnościami ma stałą wysokość 300 px. Uzupełnij regułę tak, aby przy zbyt długiej treści pojawiał się pasek przewijania — ale tylko wtedy, gdy jest potrzebny.",
+    kod: `#aktualnosci {
+    height: 300px;
+    [[1]]: [[2]];
+}`,
+    odpowiedzi: [["overflow", "overflow-y"], ["auto"]],
+    wyjasnienie: "overflow: auto pokazuje pasek tylko przy nadmiarze treści. scroll pokazuje go zawsze, hidden ucina treść, a visible (domyślne) pozwala jej wyjść poza blok.",
+  },
+  {
+    dzial: "html-css", podtemat: "html-struktura", typ: "luki",
+    text: "Uzupełnij kod tak, aby słowa „do piątku” zostały pogrubione semantycznie — jako tekst ważny, a nie tylko wizualnie.",
+    kod: `<p>Prace oddajemy [[1]]do piątku[[2]].</p>`,
+    odpowiedzi: [["<strong>"], ["</strong>"]],
+    wyjasnienie: "strong oznacza ważny tekst (przeglądarka go pogrubia, czytnik ekranu akcentuje). Znacznik b tylko pogrubia — bez znaczenia, a em to akcent wyświetlany kursywą.",
+  },
+  {
+    dzial: "html-css", podtemat: "css-rwd", typ: "luki",
+    text: "Panele w bloku .kontener mają stać obok siebie, a na ekranach o szerokości do 600 px — jeden pod drugim. Uzupełnij kod.",
+    kod: `.kontener {
+    display: [[1]];
+}
+
+@media ([[2]]: 600px) {
+    .kontener {
+        flex-direction: [[3]];
+    }
+}`,
+    odpowiedzi: [["flex"], ["max-width"], ["column"]],
+    wyjasnienie: "display: flex ustawia dzieci w rzędzie, warunek max-width: 600px działa dla okien do 600 px, a flex-direction: column układa elementy w kolumnie (jeden pod drugim).",
   },
 
   // ===================================================================== MULTIMEDIA (5)
@@ -149,7 +208,7 @@ export const PYTANIA = [
     wyjasnienie: "@keyframes opisuje klatki, animation-duration — długość cyklu, animation-delay — opóźnienie startu, iteration-count — powtórzenia; transition animuje zmianę wartości (np. przy :hover).",
   },
 
-  // ===================================================================== GRAFIKA (6)
+  // ===================================================================== GRAFIKA (4)
   {
     dzial: "grafika", podtemat: "gfx-rozdzielczosc", typ: "zamkniete",
     text: "Zdjęcie ma wymiary 3000 × 2000 pikseli. Jaki będzie rozmiar wydruku w rozdzielczości 300 DPI?",
@@ -186,13 +245,6 @@ export const PYTANIA = [
     wyjasnienie: "Wektor = opis matematyczny obiektów, rysowany od nowa w każdej skali. Zależność od rozdzielczości i „schodki” (pikseloza) to cechy grafiki rastrowej.",
   },
   {
-    dzial: "grafika", podtemat: "gfx-barwy", typ: "zamkniete",
-    text: "Grafika ma trafić do drukarni na ulotki. W jakim trybie barw powinna być przygotowana?",
-    opcje: ["CMYK", "RGB", "sRGB", "indeksowanym (paleta)"],
-    poprawna: "CMYK",
-    wyjasnienie: "Druk korzysta z farb: cyjan, magenta, żółty, czarny — model subtraktywny CMYK. RGB i jego odmiana sRGB to światło ekranu.",
-  },
-  {
     dzial: "grafika", podtemat: "gfx-zaznaczenia", typ: "zamkniete",
     text: "W GIMP-ie zamalowujesz fragment maski warstwy na czarno. Co stanie się z tym fragmentem warstwy?",
     opcje: [
@@ -203,12 +255,6 @@ export const PYTANIA = [
     ],
     poprawna: "zostanie ukryty, ale jego piksele pozostaną nienaruszone",
     wyjasnienie: "Na masce czarny ukrywa, biały odsłania, a szarości dają częściową przezroczystość. Maska nie niszczy pikseli — zamalowanie jej na biało przywróci fragment.",
-  },
-  {
-    dzial: "grafika", podtemat: "gfx-formaty", typ: "otwarte",
-    text: "Ile najwięcej kolorów może zawierać jedna klatka obrazu w formacie GIF? Podaj liczbę.",
-    akceptowane: ["256"],
-    wyjasnienie: "GIF używa palety indeksowanej o maksymalnie 256 kolorach (8 bitów).",
   },
 
   // ===================================================================== CMS (4)
@@ -251,7 +297,7 @@ export const PYTANIA = [
     wyjasnienie: "Strony są statyczne i hierarchiczne. Wpisy — także przypięte — mają datę, kategorie i tagi, a archiwum kategorii to lista wpisów.",
   },
 
-  // ===================================================================== ALGORYTMY (8)
+  // ===================================================================== ALGORYTMY (4)
   {
     dzial: "algorytmy", podtemat: "alg-liczbowe", typ: "luki",
     text: "Uzupełnij funkcję liczącą NWD algorytmem Euklidesa (wersja z resztą z dzielenia).",
@@ -265,25 +311,6 @@ export const PYTANIA = [
 }`,
     odpowiedzi: [["0"], ["%"], ["r"]],
     wyjasnienie: "Dopóki b ≠ 0: r = a mod b, potem a ← b, b ← r. Wynikiem jest a.",
-  },
-  {
-    dzial: "algorytmy", podtemat: "alg-wyszukiwanie", typ: "zamkniete",
-    text: "Jaki warunek musi spełniać tablica, żeby można było w niej zastosować wyszukiwanie binarne?",
-    opcje: [
-      "musi być posortowana",
-      "jej rozmiar musi być potęgą dwójki",
-      "nie może zawierać powtórzeń",
-      "musi mieć parzystą liczbę elementów",
-    ],
-    poprawna: "musi być posortowana",
-    wyjasnienie: "Wyszukiwanie binarne odrzuca połowę zakresu na podstawie porównania ze środkiem — to ma sens tylko dla danych uporządkowanych. Rozmiar i powtórzenia nie mają znaczenia.",
-  },
-  {
-    dzial: "algorytmy", podtemat: "alg-zlozonosc", typ: "zamkniete",
-    text: "Jaka jest pesymistyczna złożoność czasowa sortowania bąbelkowego tablicy n-elementowej?",
-    opcje: ["O(n²)", "O(n log n)", "O(n)", "O(n³)"],
-    poprawna: "O(n²)",
-    wyjasnienie: "Dwie zagnieżdżone pętle po n elementach → rząd n² porównań. O(n log n) mają sortowanie przez scalanie i (średnio) szybkie.",
   },
   {
     dzial: "algorytmy", podtemat: "alg-sortowanie", typ: "otwarte",
@@ -303,35 +330,6 @@ export const PYTANIA = [
     wyjasnienie: "Standardowe symbole schematów blokowych: owal (start/stop), prostokąt (operacja), romb (warunek), równoległobok (we/wy).",
   },
   {
-    dzial: "algorytmy", podtemat: "alg-analiza", typ: "zamkniete",
-    text: "Co musi zawierać specyfikacja zadania algorytmicznego?",
-    opcje: [
-      "opis danych wejściowych i oczekiwanych wyników",
-      "opis danych wejściowych i listę kroków algorytmu",
-      "listę kroków algorytmu i schemat blokowy",
-      "opis wyników i wybrany język programowania",
-    ],
-    poprawna: "opis danych wejściowych i oczekiwanych wyników",
-    wyjasnienie: "Specyfikacja mówi CO ma zrobić algorytm (dane z warunkami i wynik), a nie JAK — kroki i schemat to już sam algorytm.",
-  },
-  {
-    dzial: "algorytmy", podtemat: "alg-strukturalne", typ: "wielokrotne",
-    text: "Które praktyki są zgodne z zasadami programowania strukturalnego i czytelnego kodu?",
-    opcje: [
-      "znaczące nazwy zmiennych, np. sumaOcen zamiast x",
-      "podział programu na krótkie funkcje z parametrami",
-      "konsekwentne wcięcia bloków kodu",
-      "zmienne globalne zamiast przekazywania parametrów",
-      "skok do innego miejsca programu instrukcją goto",
-    ],
-    poprawne: [
-      "znaczące nazwy zmiennych, np. sumaOcen zamiast x",
-      "podział programu na krótkie funkcje z parametrami",
-      "konsekwentne wcięcia bloków kodu",
-    ],
-    wyjasnienie: "Programowanie strukturalne: sekwencja, wybór, iteracja i funkcje komunikujące się przez parametry — bez goto i bez wspólnych zmiennych globalnych.",
-  },
-  {
     dzial: "algorytmy", podtemat: "alg-liczbowe", typ: "zamkniete",
     text: "Sprawdzając, czy liczba n jest pierwsza, do jakiej NAJMNIEJSZEJ wartości wystarczy szukać jej dzielników, żeby wynik był zawsze poprawny?",
     opcje: ["√n", "n / 2", "n − 1", "log₂ n"],
@@ -339,7 +337,54 @@ export const PYTANIA = [
     wyjasnienie: "Gdyby n = a·b i oba dzielniki były większe od √n, iloczyn przekroczyłby n — więc wystarczy √n. Granice n/2 i n−1 też dają dobry wynik, ale nie są najmniejsze; log₂ n jest za mała (np. dla 25).",
   },
 
-  // ===================================================================== C++ (8)
+  // ===================================================================== JAVASCRIPT (4: 2 teoria + 2 praktyka)
+  {
+    dzial: "javascript", podtemat: "js-podstawy", typ: "zamkniete",
+    text: "Co wypisze ten fragment skryptu w konsoli?",
+    kod: `console.log(5 == "5", 5 === "5");`,
+    opcje: ["true false", "true true", "false false", "false true"],
+    poprawna: "true false",
+    wyjasnienie: "== porównuje po zamianie typów (napis \"5\" staje się liczbą 5), a === wymaga zgodności wartości i typu — liczba to nie napis.",
+  },
+  {
+    dzial: "javascript", podtemat: "js-tablice-obiekty", typ: "zamkniete",
+    text: "Co wypisze skrypt operujący na tablicy?",
+    kod: `const oceny = [4, 5, 3];
+oceny.push(6);
+console.log(oceny.length, oceny[1]);`,
+    opcje: ["4 5", "4 4", "3 5", "4 6"],
+    poprawna: "4 5",
+    wyjasnienie: "push dopisuje 6 na końcu, więc tablica ma 4 elementy. Indeksy liczy się od 0: oceny[1] to drugi element, czyli 5.",
+  },
+  {
+    dzial: "javascript", podtemat: "js-dom", typ: "luki",
+    text: "Uzupełnij skrypt: pobierz do zmiennej pole o id „imie”, odczytaj wpisany tekst i wypisz powitanie w akapicie o id „powitanie”.",
+    kod: `const pole = document.[[1]]("imie");
+const imie = pole.[[2]];
+document.getElementById("powitanie").[[3]] = "Witaj, " + imie;`,
+    odpowiedzi: [["getElementById"], ["value"], ["innerHTML", "textContent", "innerText"]],
+    wyjasnienie: "getElementById(\"imie\") zwraca element (bez znaku #), wpisany tekst pola jest we właściwości value, a treść akapitu ustawia innerHTML (albo textContent).",
+  },
+  {
+    dzial: "javascript", podtemat: "js-dom", typ: "luki",
+    text: "Uzupełnij kod: kliknięcie przycisku ma uruchomić funkcję oblicz(), która doda liczby z dwóch pól i wypisze sumę w akapicie o id „wynik”.",
+    kod: `<input type="number" id="a">
+<input type="number" id="b">
+<button [[1]]="[[2]]">Oblicz</button>
+<p id="wynik"></p>
+
+<script>
+[[3]] oblicz() {
+    const a = [[4]](document.getElementById("a").value);
+    const b = Number(document.getElementById("b").value);
+    document.getElementById("wynik").innerHTML = "Suma: " + (a + b);
+}
+</script>`,
+    odpowiedzi: [["onclick"], ["oblicz()", "oblicz();"], ["function"], ["Number", "parseFloat", "parseInt", "Number.parseFloat", "Number.parseInt"]],
+    wyjasnienie: "Atrybut onclick=\"oblicz()\" wywołuje funkcję po kliknięciu (bez nawiasów nic by się nie wykonało). Funkcję deklaruje słowo function. Wartość pola to napis — bez Number() dodawanie skleiłoby \"2\" i \"3\" w \"23\".",
+  },
+
+  // ===================================================================== C++ (4)
   {
     dzial: "cpp", podtemat: "cpp-operatory", typ: "zamkniete",
     text: "Co wypisze ten fragment programu z dzieleniem dwóch zmiennych int?",
@@ -396,56 +441,8 @@ int main() {
     poprawna: "10",
     wyjasnienie: "Parametr przekazany przez referencję (&) — funkcja zmienia oryginalną zmienną x. Bez & wypisałoby 5.",
   },
-  {
-    dzial: "cpp", podtemat: "cpp-tablice", typ: "wielokrotne",
-    text: "Które zapisy poprawnie deklarują tablicę w C++?",
-    opcje: [
-      "int t[5];",
-      "int t[] = {1, 2, 3};",
-      "int t[2][3];",
-      "int t[3] = {1, 2, 3, 4};",
-      "int t(5);",
-    ],
-    poprawne: ["int t[5];", "int t[] = {1, 2, 3};", "int t[2][3];"],
-    wyjasnienie: "{1,2,3,4} ma za dużo elementów dla tablicy 3-elementowej (błąd kompilacji), a int t(5) to zwykła zmienna o wartości 5, nie tablica.",
-  },
-  {
-    dzial: "cpp", podtemat: "cpp-obiekty", typ: "zamkniete",
-    text: "Która cecha dotyczy konstruktora klasy w C++?",
-    opcje: [
-      "ma nazwę klasy, nie ma typu zwracanego i można go przeciążać",
-      "ma nazwę klasy i zwraca typ void",
-      "ma nazwę klasy poprzedzoną tyldą (~)",
-      "ma nazwę klasy, ale w klasie może być tylko jeden",
-    ],
-    poprawna: "ma nazwę klasy, nie ma typu zwracanego i można go przeciążać",
-    wyjasnienie: "Konstruktor nie ma żadnego typu zwracanego (nawet void) i można zdefiniować kilka wersji z różnymi parametrami. Nazwa z tyldą to destruktor.",
-  },
-  {
-    dzial: "cpp", podtemat: "cpp-operatory", typ: "pary",
-    text: "Dopasuj operator C++ do jego znaczenia.",
-    pary: [
-      ["%", "reszta z dzielenia całkowitego"],
-      ["&&", "prawda, gdy oba warunki są prawdziwe"],
-      ["||", "prawda, gdy choć jeden warunek jest prawdziwy"],
-      ["==", "porównanie: czy wartości są równe"],
-      ["=", "przypisanie wartości do zmiennej"],
-    ],
-    wyjasnienie: "Częsty błąd: = to przypisanie, == to porównanie. && to koniunkcja (i), || — alternatywa (lub).",
-  },
-  {
-    dzial: "cpp", podtemat: "cpp-wskazniki", typ: "zamkniete",
-    text: "Co wypisze program operujący na wskaźniku?",
-    kod: `int a = 5;
-int *p = &a;
-*p = 8;
-cout << a;`,
-    opcje: ["8", "5", "13", "adres zmiennej a"],
-    poprawna: "8",
-    wyjasnienie: "p wskazuje na a; zapis *p = 8 zmienia wartość pod tym adresem, czyli zmienną a. Adres wypisałoby cout << p.",
-  },
 
-  // ===================================================================== SQL (10)
+  // ===================================================================== SQL (10: 5 teoria + 5 praktyka)
   {
     dzial: "sql", podtemat: "sql-select", typ: "luki",
     text: "Uzupełnij zapytanie: 5 pierwszych nazwisk uczniów klasy 3a w kolejności alfabetycznej.",
@@ -487,18 +484,6 @@ FROM uczniowie
     wyjasnienie: "DML zmienia dane w tabelach. CREATE, ALTER i DROP zmieniają strukturę — to DDL. Uwaga: DELETE (DML) usuwa wiersze, DROP (DDL) — całą tabelę.",
   },
   {
-    dzial: "sql", podtemat: "sql-dml", typ: "zamkniete",
-    text: "Co zrobi polecenie UPDATE uczniowie SET klasa = '4a'; (bez klauzuli WHERE) wykonane na serwerze MySQL z ustawieniami domyślnymi?",
-    opcje: [
-      "zmieni klasę wszystkim uczniom w tabeli",
-      "zmieni klasę tylko w pierwszym wierszu tabeli",
-      "zwróci błąd, bo UPDATE wymaga klauzuli WHERE",
-      "zmieni klasę tylko uczniom bez przypisanej klasy (NULL)",
-    ],
-    poprawna: "zmieni klasę wszystkim uczniom w tabeli",
-    wyjasnienie: "Brak WHERE = operacja na wszystkich wierszach. Dlatego UPDATE i DELETE zawsze pisze się z warunkiem.",
-  },
-  {
     dzial: "sql", podtemat: "sql-ddl", typ: "pary",
     text: "Dopasuj ograniczenie kolumny do jego znaczenia.",
     pary: [
@@ -512,15 +497,35 @@ FROM uczniowie
   },
   {
     dzial: "sql", podtemat: "sql-ddl", typ: "luki",
-    text: "Uzupełnij definicję tabeli książek powiązanej z tabelą autorzy.",
-    kod: `CREATE TABLE ksiazki (
-  id INT [[1]] KEY AUTO_INCREMENT,
-  tytul VARCHAR(100) NOT [[2]],
+    text: "Uzupełnij polecenia: utwórz tabelę książek powiązaną z tabelą autorzy, a potem dodaj do niej kolumnę rok_wydania.",
+    kod: `CREATE [[1]] ksiazki (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  tytul VARCHAR(100) NOT NULL,
   autor_id INT,
-  FOREIGN KEY (autor_id) [[3]] autorzy(id)
-);`,
-    odpowiedzi: [["PRIMARY"], ["NULL"], ["REFERENCES"]],
-    wyjasnienie: "PRIMARY KEY dla identyfikatora, NOT NULL dla wymaganego tytułu, FOREIGN KEY … REFERENCES tabela(kolumna).",
+  FOREIGN KEY (autor_id) [[2]] autorzy(id)
+);
+
+ALTER TABLE ksiazki [[3]] rok_wydania INT;`,
+    odpowiedzi: [["TABLE"], ["REFERENCES"], ["ADD", "ADD COLUMN"]],
+    wyjasnienie: "CREATE TABLE tworzy tabelę, klucz obcy wskazuje tabelę i kolumnę przez REFERENCES autorzy(id), a ALTER TABLE … ADD dokłada kolumnę do istniejącej tabeli.",
+  },
+  {
+    dzial: "sql", podtemat: "sql-dml", typ: "luki",
+    text: "Uzupełnij polecenie, które dopisze do tabeli uczniowie nową uczennicę: Ola Nowak z klasy 2a.",
+    kod: `[[1]] INTO uczniowie (imie, nazwisko, klasa)
+[[2]] ('Ola', 'Nowak', '2a');`,
+    odpowiedzi: [["INSERT"], ["VALUES"]],
+    wyjasnienie: "INSERT INTO tabela (kolumny) VALUES (wartości) — wartości w tej samej kolejności co kolumny, napisy w apostrofach.",
+  },
+  {
+    dzial: "sql", podtemat: "sql-join", typ: "luki",
+    text: "Uzupełnij zapytanie: nazwiska uczniów razem z ich ocenami (tylko uczniowie, którzy mają oceny), od najwyższej oceny.",
+    kod: `SELECT uczniowie.nazwisko, oceny.ocena
+FROM uczniowie
+[[1]] oceny [[2]] uczniowie.id = oceny.uczen_id
+ORDER BY oceny.ocena [[3]];`,
+    odpowiedzi: [["JOIN", "INNER JOIN"], ["ON"], ["DESC"]],
+    wyjasnienie: "JOIN (INNER JOIN) łączy tylko dopasowane wiersze, warunek złączenia stoi po ON, a DESC sortuje malejąco (domyślne ASC — rosnąco).",
   },
   {
     dzial: "sql", podtemat: "sql-projektowanie", typ: "zamkniete",
@@ -546,14 +551,8 @@ FROM uczniowie
     poprawna: "jan łączący się z localhost może czytać wszystkie tabele bazy szkola",
     wyjasnienie: "SELECT = tylko odczyt, szkola.* = wszystkie tabele jednej bazy (*.* oznaczałoby wszystkie bazy), a @'localhost' ogranicza konto do połączeń z tego samego komputera.",
   },
-  {
-    dzial: "sql", podtemat: "sql-agregacja", typ: "otwarte",
-    text: "Podaj nazwę funkcji agregującej SQL, która zwraca średnią wartość kolumny.",
-    akceptowane: ["AVG", "AVG()"],
-    wyjasnienie: "AVG — średnia, SUM — suma, COUNT — liczba, MIN/MAX — wartości skrajne.",
-  },
 
-  // ===================================================================== PHP (7)
+  // ===================================================================== PHP (10: 7 praktyka + 3 teoria)
   {
     dzial: "php", podtemat: "php-skladnia", typ: "zamkniete",
     text: "Co wypisze skrypt PHP dodający napis i liczbę?",
@@ -638,6 +637,34 @@ foreach ($oceny as $imie => $ocena) {
     text: "W której superglobalnej tablicy PHP znajdują się informacje o plikach przesłanych formularzem (enctype=\"multipart/form-data\")? Wpisz jej nazwę.",
     akceptowane: ["$_FILES", "_FILES", "$_FILES[]"],
     wyjasnienie: "$_FILES zawiera nazwę, typ, rozmiar, ścieżkę tymczasową i kod błędu przesłanego pliku.",
+  },
+  {
+    dzial: "php", podtemat: "php-sesje", typ: "zamkniete",
+    text: "Jak długo będzie ważne ciasteczko ustawione tym poleceniem?",
+    kod: `<?php
+setcookie("motyw", "ciemny", time() + 3600);`,
+    opcje: ["godzinę", "minutę", "dobę", "do zamknięcia przeglądarki"],
+    poprawna: "godzinę",
+    wyjasnienie: "Trzeci argument to moment wygaśnięcia w sekundach: time() + 3600 s = za godzinę. Bez tego argumentu ciasteczko znika po zamknięciu przeglądarki, a doba to 86400 s.",
+  },
+  {
+    dzial: "php", podtemat: "php-sesje", typ: "zamkniete",
+    text: "Użytkownik klika „Wyloguj”. Która funkcja niszczy całą jego sesję na serwerze?",
+    opcje: ["session_destroy()", "session_unset()", "session_abort()", "session_reset()"],
+    poprawna: "session_destroy()",
+    wyjasnienie: "session_destroy() usuwa sesję z serwera. session_unset() tylko czyści zmienne w $_SESSION (sesja dalej istnieje), session_abort() porzuca niezapisane zmiany, a session_reset() przywraca ich wcześniejsze wartości.",
+  },
+  {
+    dzial: "php", podtemat: "php-formularze", typ: "pary",
+    text: "Dopasuj tablicę superglobalną PHP do danych, które zawiera.",
+    pary: [
+      ["$_GET", "parametry przekazane w adresie URL po znaku ?"],
+      ["$_POST", "pola formularza wysłanego w treści żądania"],
+      ["$_SESSION", "dane zapamiętane dla użytkownika między podstronami, np. login"],
+      ["$_COOKIE", "wartości ciasteczek dołączone do żądania"],
+      ["$_SERVER", "informacje o żądaniu i serwerze, np. adres IP klienta"],
+    ],
+    wyjasnienie: "$_GET — dane z adresu, $_POST — z treści żądania (formularz), $_SESSION — dane sesji (po session_start()), $_COOKIE — ciasteczka, $_SERVER — m.in. REMOTE_ADDR, REQUEST_METHOD.",
   },
 
   // ===================================================================== BEZPIECZEŃSTWO (4)
@@ -884,7 +911,7 @@ export function doMarkdown(pytania) {
   for (const [t, n] of Object.entries(poTypie)) out.push(`| ${TYPY[t]} | ${n} |`);
   out.push("");
   out.push(
-    "Działy INF.03 **bez notatek z teorią** (na razie tylko linki): BHP, HTML i CSS, JavaScript, Administracja serwerem WWW, " +
+    "Działy INF.03 **bez notatek z teorią** (na razie tylko linki): BHP, Administracja serwerem WWW, " +
       "Dokumentacja i wdrożenie, Język angielski zawodowy — nie mają pytań w tej wersji.",
   );
 

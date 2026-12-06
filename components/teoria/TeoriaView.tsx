@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { BookOpen } from "lucide-react";
 import { TheoryModal } from "@/components/roadmap/TheoryModal";
 import type { CategoryRow, SubtopicRow } from "@/types/db";
-import { DiagnosticQuiz } from "./DiagnosticQuiz";
+import { DiagnosticLauncher } from "./DiagnosticLauncher";
 
 type Props = {
   categories: CategoryRow[];
@@ -13,18 +13,13 @@ type Props = {
 };
 
 /**
- * Zakładka Teoria: test diagnostyczny INF.03 na górze, pod nim wszystkie notatki z teorią
- * pogrupowane działami. W trakcie testu lista notatek znika, żeby nie podpowiadała.
+ * Zakładka Teoria: karta testu diagnostycznego INF.03 (sam test otwiera się w nowej karcie,
+ * /teoria/test), pod nią wszystkie notatki z teorią pogrupowane działami.
  */
 export function TeoriaView({ categories, subtopics, noteIds }: Props) {
   const [open, setOpen] = useState<{ id: string; title: string } | null>(null);
-  const [quizActive, setQuizActive] = useState(false);
 
   const notes = useMemo(() => new Set(noteIds), [noteIds]);
-  const titles = useMemo(
-    () => Object.fromEntries(subtopics.map((s) => [s.id, s.title])),
-    [subtopics],
-  );
   const groups = useMemo(
     () =>
       categories
@@ -38,10 +33,6 @@ export function TeoriaView({ categories, subtopics, noteIds }: Props) {
     [categories, subtopics, notes],
   );
 
-  const openTheory = useCallback(
-    (id: string, title: string) => setOpen({ id, title }),
-    [],
-  );
   const closeTheory = useCallback(() => setOpen(null), []);
 
   return (
@@ -54,14 +45,9 @@ export function TeoriaView({ categories, subtopics, noteIds }: Props) {
         </p>
       </div>
 
-      <DiagnosticQuiz
-        subtopicTitles={titles}
-        noteIds={noteIds}
-        onOpenTheory={openTheory}
-        onActiveChange={setQuizActive}
-      />
+      <DiagnosticLauncher />
 
-      {!quizActive && groups.length > 0 && (
+      {groups.length > 0 && (
         <section aria-labelledby="notatki" className="space-y-4">
           <h2
             id="notatki"
@@ -80,7 +66,7 @@ export function TeoriaView({ categories, subtopics, noteIds }: Props) {
                       <button
                         type="button"
                         className="chip hover:border-accent/50 hover:text-fg"
-                        onClick={() => openTheory(s.id, s.title)}
+                        onClick={() => setOpen({ id: s.id, title: s.title })}
                       >
                         {s.title}
                       </button>

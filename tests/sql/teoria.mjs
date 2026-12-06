@@ -95,7 +95,7 @@ console.log("\n== UPRAWNIENIA ==");
 await jako("anon");
 ok("uczeń czyta teorię", (await q(`select 1 from subtopic_notes where subtopic_id = 'pod-liczby'`)).length === 1);
 for (const [opis, sql] of [
-  ["dopisać", `insert into subtopic_notes (subtopic_id, content_md) values ('html-struktura', 'x')`],
+  ["dopisać", `insert into subtopic_notes (subtopic_id, content_md) values ('srv-xampp', 'x')`],
   ["zmienić", `update subtopic_notes set content_md = 'zhakowane' returning 1`],
   ["skasować", `delete from subtopic_notes returning 1`],
 ]) {
@@ -112,9 +112,9 @@ await jako(OBCY);
 await jako(ADMIN);
 ok("nauczyciel poprawia teorię", (await q(`update subtopic_notes set content_md = 'Poprawione przez nauczyciela' where subtopic_id = 'pod-sprzet' returning 1`)).length === 1);
 ok("nauczyciel dopisuje teorię do innego podtematu",
-  (await q(`insert into subtopic_notes (subtopic_id, content_md) values ('html-struktura', '**W skrócie:** HTML…') returning 1`)).length === 1);
+  (await q(`insert into subtopic_notes (subtopic_id, content_md) values ('srv-xampp', '**W skrócie:** XAMPP…') returning 1`)).length === 1);
 let pusta = false;
-try { await q(`insert into subtopic_notes (subtopic_id, content_md) values ('css-uklad', '   ')`); } catch { pusta = true; }
+try { await q(`insert into subtopic_notes (subtopic_id, content_md) values ('srv-http', '   ')`); } catch { pusta = true; }
 ok("pusta notatka odrzucona", pusta);
 
 console.log("\n== POWTARZALNOŚĆ I KASKADA ==");

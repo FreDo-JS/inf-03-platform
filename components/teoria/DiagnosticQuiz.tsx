@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
   Check,
-  ClipboardCheck,
   RotateCcw,
   Stethoscope,
   TriangleAlert,
@@ -14,17 +14,23 @@ import {
 } from "lucide-react";
 import { GapsQuestionView } from "@/components/tests/GapsQuestionView";
 import { MatchingQuestionView } from "@/components/tests/MatchingQuestionView";
+import { SecondTabBlocked } from "@/components/tests/SecondTabBlocked";
 import { ProgressBar } from "@/components/ProgressBar";
 import { confirmDialog } from "@/lib/dialog";
 import {
+  DIAGNOSTIC_DRAFT_KEY,
   isAnswered,
   parseDiagnosticResult,
   parseDiagnosticTest,
   percent,
+  readStored,
   testStamp,
+  validDraft,
   weakSubtopics,
+  writeStored,
 } from "@/lib/diagnostic";
 import { friendlyError } from "@/lib/errors";
+import { useSingleTabLock } from "@/lib/hooks/useSingleTabLock";
 import { shuffle } from "@/lib/shuffle";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { formatDuration, pluralPytania } from "@/lib/tests";
@@ -44,14 +50,11 @@ type Props = {
   /** podtematy, które mają teorię (przycisk otwiera okno z notatką) */
   noteIds: readonly string[];
   onOpenTheory: (subtopicId: string, title: string) => void;
-  /** test trwa — strona chowa wtedy listę teorii, żeby nie rozpraszała */
-  onActiveChange: (active: boolean) => void;
 };
 
 type Phase =
   "loading" | "missing" | "start" | "quiz" | "submitting" | "result" | "error";
 
-const DRAFT_KEY = `diag:${DIAGNOSTIC_TEST_ID}`;
 const PROFILE_KEY = "diag:profile";
 const CLASSES = classesOf("inf03");
 
@@ -64,35 +67,35 @@ const TYPE_HINT: Record<string, string> = {
   multi: "zaznacz wszystkie poprawne",
 };
 
-function readJson<T>(key: string): T | null {
+/**
+ * Pełny ekran jak w zwykłym teście — wywołany w samym kliknięciu (przeglądarka przyjmuje go tylko
+ * tuż po geście). Nie czekamy na wynik: odmowa albo brak odpowiedzi przeglądarki nie blokuje diagnozy.
+ */
+function enterFullscreen() {
+  if (document.fullscreenElement !== null) return;
   try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
+    void document.documentElement.requestFullscreen().catch(() => undefined);
   } catch {
-    return null;
+    /* brak obsługi pełnego ekranu — test działa w zwykłym oknie */
   }
 }
 
-function writeJson(key: string, value: unknown) {
-  try {
-    if (value === null) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* tryb prywatny / pełny magazyn — test działa dalej, tylko bez wznawiania */
-  }
+function exitFullscreen() {
+  if (document.fullscreenElement)
+    void document.exitFullscreen().catch(() => undefined);
 }
 
 /**
- * Test diagnostyczny INF.03: bez PIN-u i bez limitu czasu, z powrotem do poprzednich pytań.
- * Odpowiedzi zapisują się w przeglądarce na bieżąco (odświeżenie strony ich nie kasuje).
- * Ocenę i rozbicie na działy liczy serwer; po oddaniu uczeń widzi omówienie i listę
- * podtematów do powtórki z przyciskiem do teorii.
+ * Test diagnostyczny INF.03 na osobnej stronie (/teoria/test), otwieranej w nowej karcie — działa jak
+ * zwykły test teorii: pytania w losowej kolejności, jedno po drugim, bez cofania. Nie ma PIN-u ani
+ * limitu czasu. Odpowiedzi i miejsce w teście zapisują się w przeglądarce, więc odświeżenie strony
+ * niczego nie kasuje (wraca się do tego samego pytania, nie wcześniej). Ocenę i rozbicie na działy
+ * liczy serwer; po oddaniu uczeń widzi omówienie i listę podtematów do powtórki z przyciskiem do teorii.
  */
 export function DiagnosticQuiz({
   subtopicTitles,
   noteIds,
   onOpenTheory,
-  onActiveChange,
 }: Props) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [test, setTest] = useState<DiagnosticTest | null>(null);
@@ -106,7 +109,12 @@ export function DiagnosticQuiz({
   const [duration, setDuration] = useState(0);
   const [errorMsg, setErrorMsg] = useState("");
   const [onlyWrong, setOnlyWrong] = useState(true);
-  const topRef = useRef<HTMLDivElement>(null);
+
+  // Test tylko w jednej karcie — dwie karty pisałyby tę samą wersję roboczą.
+  const secondTab = useSingleTabLock(
+    `diag-${DIAGNOSTIC_TEST_ID}`,
+    phase === "quiz" || phase === "submitting",
+  );
 
   // pobranie testu + wersja robocza z poprzedniej wizyty
   useEffect(() => {
@@ -131,18 +139,16 @@ export function DiagnosticQuiz({
         return;
       }
       setTest(t);
-      const profile = readJson<{ name: string; className: ClassName }>(
-        PROFILE_KEY,
-      );
-      if (profile) {
-        setName(profile.name);
-        if (CLASSES.includes(profile.className))
-          setClassName(profile.className);
-      }
-      const d = readJson<DiagnosticDraft>(DRAFT_KEY);
-      if (d && d.stamp === testStamp(t) && Array.isArray(d.answers))
-        setSavedDraft(d);
-      else writeJson(DRAFT_KEY, null);
+      const profile = readStored(PROFILE_KEY) as {
+        name?: unknown;
+        className?: unknown;
+      } | null;
+      if (profile && typeof profile.name === "string") setName(profile.name);
+      const saved = CLASSES.find((c) => c === profile?.className);
+      if (saved) setClassName(saved);
+      const d = validDraft(readStored(DIAGNOSTIC_DRAFT_KEY), t);
+      if (d) setSavedDraft(d);
+      else writeStored(DIAGNOSTIC_DRAFT_KEY, null);
       setPhase("start");
     })();
     return () => {
@@ -150,17 +156,12 @@ export function DiagnosticQuiz({
     };
   }, []);
 
-  useEffect(() => {
-    onActiveChange(phase === "quiz" || phase === "submitting");
-  }, [phase, onActiveChange]);
-
   // autozapis wersji roboczej
   useEffect(() => {
-    if (phase === "quiz" && draft) writeJson(DRAFT_KEY, draft);
+    if (phase === "quiz" && draft) writeStored(DIAGNOSTIC_DRAFT_KEY, draft);
   }, [phase, draft]);
 
-  const scrollTop = () =>
-    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const scrollTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
 
   const begin = () => {
     if (!test) return;
@@ -175,7 +176,8 @@ export function DiagnosticQuiz({
       return;
     }
     setFormError(null);
-    writeJson(PROFILE_KEY, { name: clean, className });
+    enterFullscreen();
+    writeStored(PROFILE_KEY, { name: clean, className });
     const rightColumns: Record<number, string[]> = {};
     test.questions.forEach((q, i) => {
       if (q.type === "matching") rightColumns[i] = shuffle(q.right);
@@ -185,6 +187,8 @@ export function DiagnosticQuiz({
       name: clean,
       className,
       answers: test.questions.map(() => null),
+      // każde podejście dostaje własną kolejność pytań (Fisher–Yates)
+      order: shuffle(test.questions.map((_, i) => i)),
       rightColumns,
       step: 0,
       startedAt: Date.now(),
@@ -196,6 +200,7 @@ export function DiagnosticQuiz({
 
   const resume = () => {
     if (!savedDraft) return;
+    enterFullscreen();
     setDraft(savedDraft);
     setSavedDraft(null);
     setPhase("quiz");
@@ -213,46 +218,32 @@ export function DiagnosticQuiz({
       }))
     )
       return;
-    writeJson(DRAFT_KEY, null);
+    writeStored(DIAGNOSTIC_DRAFT_KEY, null);
     setSavedDraft(null);
   };
 
   const setAnswer = useCallback((value: QuizAnswer) => {
-    setDraft((d) =>
-      d
-        ? { ...d, answers: d.answers.map((a, i) => (i === d.step ? value : a)) }
-        : d,
-    );
+    setDraft((d) => {
+      if (!d) return d;
+      const index = d.order[d.step];
+      return {
+        ...d,
+        answers: d.answers.map((a, i) => (i === index ? value : a)),
+      };
+    });
   }, []);
 
-  const goTo = (step: number) => {
-    setDraft((d) => (d ? { ...d, step } : d));
-    scrollTop();
-  };
-
-  const submit = async () => {
-    if (!test || !draft) return;
-    const missing = draft.answers.filter(
-      (a) => !isAnswered(a ?? undefined),
-    ).length;
-    const ok = await confirmDialog({
-      title: "Oddać test?",
-      message:
-        missing > 0
-          ? `Bez odpowiedzi: ${missing} ${pluralPytania(missing)}. Liczą się jako błędne — możesz jeszcze wrócić i je uzupełnić.\n\nPo oddaniu zobaczysz wynik, poprawne odpowiedzi i wyjaśnienia.`
-          : "Po oddaniu zobaczysz wynik, poprawne odpowiedzi i wyjaśnienia. Odpowiedzi nie da się już zmienić.",
-      confirmLabel: "Oddaj test",
-    });
-    if (!ok) return;
+  const submit = async (d: DiagnosticDraft) => {
+    if (!test) return;
     setPhase("submitting");
-    const seconds = Math.round((Date.now() - draft.startedAt) / 1000);
+    const seconds = Math.round((Date.now() - d.startedAt) / 1000);
     const { data, error } = await getBrowserSupabase().rpc(
       "diagnostic_submit",
       {
         p_test: test.id,
-        p_name: draft.name,
-        p_class: draft.className,
-        p_answers: draft.answers,
+        p_name: d.name,
+        p_class: d.className,
+        p_answers: d.answers,
         p_duration_sec: seconds,
       },
     );
@@ -267,12 +258,45 @@ export function DiagnosticQuiz({
       setPhase("error");
       return;
     }
-    writeJson(DRAFT_KEY, null);
+    writeStored(DIAGNOSTIC_DRAFT_KEY, null);
+    exitFullscreen();
     setResult(parsed);
-    setResultAnswers(draft.answers);
+    setResultAnswers(d.answers);
     setDuration(seconds);
     setOnlyWrong(true);
     setPhase("result");
+    scrollTop();
+  };
+
+  /** Dalej albo zakończenie — bez drogi powrotnej, więc przy pustej odpowiedzi pytamy. */
+  const next = async () => {
+    if (!test || !draft) return;
+    const total = test.questions.length;
+    const current = draft.answers[draft.order[draft.step] ?? 0];
+    const last = draft.step >= total - 1;
+    if (!isAnswered(current ?? undefined)) {
+      const ok = await confirmDialog({
+        title: "Brak odpowiedzi",
+        message: last
+          ? "Ostatnie pytanie jest bez odpowiedzi. Puste odpowiedzi liczą się jako błędne. Zakończyć test?"
+          : "To pytanie jest bez odpowiedzi, a do poprzednich pytań nie można wrócić. Przejść dalej?",
+        confirmLabel: last ? "Zakończ test" : "Przejdź dalej",
+      });
+      if (!ok) return;
+    } else if (last) {
+      const ok = await confirmDialog({
+        title: "Zakończyć test?",
+        message:
+          "Po zakończeniu zobaczysz wynik, poprawne odpowiedzi i wyjaśnienia. Odpowiedzi nie da się już zmienić.",
+        confirmLabel: "Zakończ test",
+      });
+      if (!ok) return;
+    }
+    if (last) {
+      await submit(draft);
+      return;
+    }
+    setDraft({ ...draft, step: draft.step + 1 });
     scrollTop();
   };
 
@@ -283,30 +307,37 @@ export function DiagnosticQuiz({
   const notes = useMemo(() => new Set(noteIds), [noteIds]);
 
   // =================================================================== widoki
+  if (secondTab)
+    return <SecondTabBlocked title="Test diagnostyczny jest już otwarty w innej karcie" />;
+
   if (phase === "loading") {
     return (
-      <div className="card h-48 animate-pulse" aria-label="Wczytywanie testu" />
+      <div
+        className="card mx-auto h-64 max-w-3xl animate-pulse"
+        aria-label="Wczytywanie testu"
+      />
     );
   }
 
   if (phase === "missing") {
     return (
-      <div className="card p-6 text-sm text-muted">
-        <p className="flex items-center gap-2 font-semibold text-fg">
-          <Stethoscope size={16} aria-hidden /> Test diagnostyczny
-        </p>
-        <p className="mt-2">
+      <div className="card mx-auto max-w-md p-8 text-center">
+        <Stethoscope size={32} className="mx-auto text-muted" aria-hidden />
+        <h1 className="mt-3 text-xl font-bold">Test diagnostyczny</h1>
+        <p className="mt-2 text-muted">
           Test nie jest jeszcze dostępny. Nauczyciel musi wgrać go do bazy.
         </p>
+        <BackToTheory />
       </div>
     );
   }
 
   if (phase === "error" && !draft) {
     return (
-      <div className="card p-6 text-center">
+      <div className="card mx-auto max-w-md p-8 text-center">
         <TriangleAlert size={28} className="mx-auto text-warn" aria-hidden />
         <p className="mt-2 text-muted">{errorMsg}</p>
+        <BackToTheory />
       </div>
     );
   }
@@ -319,95 +350,122 @@ export function DiagnosticQuiz({
       ...s,
       n: test.meta.filter((m) => m.dzial === s.id).length,
     }));
-    const resumed = savedDraft
-      ? savedDraft.answers.filter((a) => isAnswered(a ?? undefined)).length
-      : 0;
     return (
-      <div ref={topRef} className="card p-5 sm:p-7">
-        <p className="eyebrow">{"// test diagnostyczny"}</p>
-        <h2 className="mt-2 flex items-center gap-2 text-xl font-semibold">
-          <Stethoscope size={20} className="text-accent" aria-hidden />{" "}
-          {test.title}
-        </h2>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-          {test.questions.length} {pluralPytania(test.questions.length)} z całej
-          teorii INF.03: ABCD, zaznaczanie kilku odpowiedzi, uzupełnianie kodu,
-          przeciąganie par i krótkie odpowiedzi. Bez limitu czasu — możesz
-          wracać do pytań. Po oddaniu zobaczysz wynik z podziałem na działy,
-          wyjaśnienia i listę tematów do powtórki. Wynik trafia też do
-          nauczyciela.
-        </p>
-        <ul className="mt-4 flex flex-wrap gap-1.5">
-          {counts.map((s) => (
-            <li key={s.id} className="chip">
-              {s.title} · {s.n}
-            </li>
-          ))}
-        </ul>
-
-        {savedDraft ? (
-          <div className="mt-6 rounded-xl border border-accent/30 bg-accent/5 p-4">
-            <p className="font-medium">Masz przerwane podejście</p>
-            <p className="mt-1 text-sm text-muted">
-              {savedDraft.name} ({savedDraft.className}) · odpowiedzi: {resumed}
-              /{test.questions.length}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className="btn-primary" onClick={resume}>
-                Wróć do testu <ArrowRight size={16} aria-hidden />
-              </button>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => void discard()}
-              >
-                <RotateCcw size={14} aria-hidden /> Zacznij od nowa
-              </button>
+      <div className="mx-auto max-w-3xl animate-fade-up">
+        <div className="card p-6 sm:p-8">
+          <div className="text-center">
+            <Stethoscope size={32} className="mx-auto text-accent" aria-hidden />
+            <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
+              {test.title}
+            </h1>
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <span className="chip">
+                {test.questions.length} {pluralPytania(test.questions.length)}
+              </span>
+              <span className="chip">bez limitu czasu</span>
             </div>
           </div>
-        ) : (
-          <form
-            className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end"
-            onSubmit={(e) => {
-              e.preventDefault();
-              begin();
-            }}
-          >
-            <label className="block text-sm">
-              <span className="text-muted">Imię i nazwisko</span>
-              <input
-                className="input mt-1"
-                value={name}
-                maxLength={LIMITS.studentName.max}
-                onChange={(e) => setName(e.target.value)}
-                autoComplete="off"
-                placeholder="np. Ola Nowak"
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="text-muted">Klasa</span>
-              <select
-                className="input mt-1"
-                value={className}
-                onChange={(e) => setClassName(e.target.value as ClassName)}
-              >
-                {CLASSES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" className="btn-primary">
-              Rozpocznij <ArrowRight size={16} aria-hidden />
-            </button>
-            {formError && (
-              <p className="alert-error text-sm sm:col-span-3" role="alert">
-                {formError}
+          <ul className="mt-6 space-y-1.5 text-sm leading-relaxed text-muted">
+            <li>
+              • Pytania są w losowej kolejności i idą jedno po drugim —{" "}
+              <strong className="text-fg">
+                do poprzedniego pytania nie można wrócić
+              </strong>
+              .
+            </li>
+            <li>
+              • ABCD, zaznaczanie kilku odpowiedzi, uzupełnianie kodu,
+              przeciąganie par i krótkie odpowiedzi.
+            </li>
+            <li>
+              • Odpowiedzi zapisują się w tej przeglądarce — po odświeżeniu
+              wrócisz do tego samego pytania.
+            </li>
+            <li>
+              • Po zakończeniu zobaczysz wynik z podziałem na działy, wyjaśnienia
+              i tematy do powtórki. Wynik trafia też do nauczyciela.
+            </li>
+          </ul>
+          <ul className="mt-4 flex flex-wrap gap-1.5">
+            {counts.map((s) => (
+              <li key={s.id} className="chip">
+                {s.title} · {s.n}
+              </li>
+            ))}
+          </ul>
+
+          {savedDraft ? (
+            <div className="mt-6 rounded-xl border border-accent/30 bg-accent/5 p-4">
+              <p className="font-medium">Masz przerwane podejście</p>
+              <p className="mt-1 text-sm text-muted">
+                {savedDraft.name} ({savedDraft.className}) · pytanie{" "}
+                {savedDraft.step + 1} z {test.questions.length}
               </p>
-            )}
-          </form>
-        )}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={resume}
+                >
+                  Wróć do testu <ArrowRight size={16} aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => void discard()}
+                >
+                  <RotateCcw size={14} aria-hidden /> Zacznij od nowa
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form
+              className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto]"
+              onSubmit={(e) => {
+                e.preventDefault();
+                begin();
+              }}
+            >
+              <label className="block text-sm">
+                <span className="text-muted">Imię i nazwisko</span>
+                <input
+                  className="input mt-1"
+                  value={name}
+                  maxLength={LIMITS.studentName.max}
+                  onChange={(e) => setName(e.target.value)}
+                  autoComplete="off"
+                  placeholder="np. Ola Nowak"
+                  autoFocus
+                />
+              </label>
+              <label className="block text-sm">
+                <span className="text-muted">Klasa</span>
+                <select
+                  className="input mt-1"
+                  value={className}
+                  onChange={(e) => setClassName(e.target.value as ClassName)}
+                >
+                  {CLASSES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {formError && (
+                <p className="alert-error text-sm sm:col-span-2" role="alert">
+                  {formError}
+                </p>
+              )}
+              <button
+                type="submit"
+                className="btn-primary w-full py-3 sm:col-span-2"
+              >
+                Rozpocznij test <ArrowRight size={16} aria-hidden />
+              </button>
+            </form>
+          )}
+        </div>
       </div>
     );
   }
@@ -416,7 +474,7 @@ export function DiagnosticQuiz({
   if (phase === "result" && result) {
     const pct = percent(result.score, result.total);
     return (
-      <div ref={topRef} className="space-y-4">
+      <div className="mx-auto max-w-3xl space-y-4 animate-fade-up">
         <div className="card p-5 sm:p-7">
           <p className="eyebrow">{"// diagnoza"}</p>
           <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
@@ -430,17 +488,22 @@ export function DiagnosticQuiz({
                 {formatDuration(duration)}
               </p>
             </div>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => {
-                setResult(null);
-                setDraft(null);
-                setPhase("start");
-              }}
-            >
-              <RotateCcw size={14} aria-hidden /> Rozwiąż jeszcze raz
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/teoria" className="btn-ghost">
+                <BookOpen size={14} aria-hidden /> Teoria
+              </Link>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => {
+                  setResult(null);
+                  setDraft(null);
+                  setPhase("start");
+                }}
+              >
+                <RotateCcw size={14} aria-hidden /> Rozwiąż jeszcze raz
+              </button>
+            </div>
           </div>
           <div className="mt-6">
             <SectionBars scores={result.breakdown} />
@@ -449,10 +512,10 @@ export function DiagnosticQuiz({
 
         {weak.length > 0 && (
           <div className="card p-5 sm:p-7">
-            <h3 className="flex items-center gap-2 font-semibold">
+            <h2 className="flex items-center gap-2 font-semibold">
               <BookOpen size={16} className="text-accent" aria-hidden /> Do
               powtórki
-            </h3>
+            </h2>
             <p className="mt-1 text-sm text-muted">
               Tematy, w których były błędy — od najsłabszych w każdym dziale.
             </p>
@@ -492,7 +555,7 @@ export function DiagnosticQuiz({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold">Omówienie pytań</h3>
+          <h2 className="font-semibold">Omówienie pytań</h2>
           <label className="flex items-center gap-2 text-sm text-muted">
             <input
               type="checkbox"
@@ -520,17 +583,19 @@ export function DiagnosticQuiz({
   if (!draft) return null;
   const total = test.questions.length;
   const step = Math.min(Math.max(draft.step, 0), total - 1);
-  const q = test.questions[step];
+  const index = draft.order[step] ?? 0;
+  const q = test.questions[index];
   if (!q) return null;
-  const answer = draft.answers[step] ?? null;
+  const answer = draft.answers[index] ?? null;
   const answered = draft.answers.filter((a) =>
     isAnswered(a ?? undefined),
   ).length;
-  const section = test.sections.find((s) => s.id === test.meta[step]?.dzial);
+  const section = test.sections.find((s) => s.id === test.meta[index]?.dzial);
   const busy = phase === "submitting";
+  const isLast = step === total - 1;
 
   return (
-    <div ref={topRef} className="space-y-4">
+    <div className="mx-auto max-w-3xl space-y-4">
       {phase === "error" && (
         <div
           className="alert-error flex flex-wrap items-center justify-between gap-2"
@@ -540,70 +605,31 @@ export function DiagnosticQuiz({
           <button
             type="button"
             className="btn-ghost btn-sm"
-            onClick={() => setPhase("quiz")}
+            onClick={() => void submit(draft)}
           >
-            Wróć do pytań
+            Spróbuj ponownie
           </button>
         </div>
       )}
 
-      <div className="card p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate font-semibold">{test.title}</p>
-            <p className="flex items-center gap-1.5 truncate text-sm text-muted">
-              <User size={14} aria-hidden /> {draft.name} · {draft.className}
-            </p>
-          </div>
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={busy}
-            onClick={() => void submit()}
-          >
-            {busy ? (
-              "Sprawdzanie…"
-            ) : (
-              <>
-                <ClipboardCheck size={16} aria-hidden /> Oddaj test
-              </>
-            )}
-          </button>
+      {/* pasek: tytuł + uczeń */}
+      <div className="card flex items-center justify-between gap-3 p-4">
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{test.title}</p>
+          <p className="flex items-center gap-1.5 truncate text-sm text-muted">
+            <User size={14} aria-hidden /> {draft.name} · {draft.className}
+          </p>
         </div>
-        <div className="mt-3">
-          <ProgressBar
-            value={answered}
-            max={total}
-            label="odpowiedzi"
-            size="sm"
-          />
-        </div>
-        {/* siatka pytań: można wrócić do każdego */}
-        <nav aria-label="Pytania" className="mt-3 flex flex-wrap gap-1">
-          {test.questions.map((_, i) => {
-            const done = isAnswered(draft.answers[i] ?? undefined);
-            const current = i === step;
-            return (
-              <button
-                key={i}
-                type="button"
-                onClick={() => goTo(i)}
-                aria-current={current ? "step" : undefined}
-                aria-label={`Pytanie ${i + 1}${done ? ", z odpowiedzią" : ""}`}
-                className={`h-7 w-7 rounded-md font-mono text-[11px] transition ${
-                  current
-                    ? "bg-accent text-bg"
-                    : done
-                      ? "bg-accent/15 text-accent hover:bg-accent/25"
-                      : "bg-white/[0.04] text-muted hover:bg-white/[0.08]"
-                }`}
-              >
-                {i + 1}
-              </button>
-            );
-          })}
-        </nav>
+        <span className="chip shrink-0">bez limitu czasu</span>
       </div>
+
+      {/* postęp — bez nawigacji wstecz: do poprzednich pytań nie można wrócić */}
+      <ProgressBar
+        value={step + 1}
+        max={total}
+        label={`pytanie ${step + 1} z ${total}`}
+        size="sm"
+      />
 
       <div key={step} className="card animate-fade-up p-5 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -613,7 +639,7 @@ export function DiagnosticQuiz({
           </span>
           <span className="chip">{TYPE_HINT[q.type]}</span>
         </div>
-        <h2 className="mt-4 break-words text-lg font-semibold leading-snug sm:text-xl">
+        <h2 className="mt-4 break-words text-xl font-semibold leading-snug sm:text-2xl">
           {q.text}
         </h2>
         {q.type === "closed" && q.code && (
@@ -639,14 +665,14 @@ export function DiagnosticQuiz({
                     aria-checked={selected}
                     disabled={busy}
                     onClick={() => setAnswer(opt)}
-                    className={`flex min-h-[3.5rem] items-center gap-3 rounded-xl border-2 p-3 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 ${
+                    className={`flex min-h-[3.75rem] items-center gap-3 rounded-xl border-2 p-3 text-left transition active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 ${
                       selected
                         ? "border-accent bg-accent/10"
                         : "border-line bg-bg/50 hover:border-white/20 hover:bg-white/[0.03]"
                     }`}
                   >
                     <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-sm font-bold ${
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-mono text-sm font-bold ${
                         selected
                           ? "bg-accent text-bg"
                           : "bg-white/[0.06] text-muted"
@@ -654,7 +680,16 @@ export function DiagnosticQuiz({
                     >
                       {String.fromCharCode(65 + i)}
                     </span>
-                    <span className="break-words text-[15px]">{opt}</span>
+                    <span className="break-words text-[15px] font-medium">
+                      {opt}
+                    </span>
+                    {selected && (
+                      <Check
+                        size={16}
+                        className="ml-auto shrink-0 text-accent"
+                        aria-hidden
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -672,6 +707,7 @@ export function DiagnosticQuiz({
               autoComplete="off"
               autoCapitalize="off"
               spellCheck={false}
+              autoFocus
               aria-label="Twoja odpowiedź"
             />
           )}
@@ -702,7 +738,7 @@ export function DiagnosticQuiz({
                             : [...chosen, opt],
                         )
                       }
-                      className={`flex min-h-[3.5rem] items-center gap-3 rounded-xl border-2 p-3 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 ${
+                      className={`flex min-h-[3.75rem] items-center gap-3 rounded-xl border-2 p-3 text-left transition active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 ${
                         selected
                           ? "border-accent bg-accent/10"
                           : "border-line bg-bg/50 hover:border-white/20 hover:bg-white/[0.03]"
@@ -718,7 +754,9 @@ export function DiagnosticQuiz({
                       >
                         {selected && <Check size={14} />}
                       </span>
-                      <span className="break-words text-[15px]">{opt}</span>
+                      <span className="break-words text-[15px] font-medium">
+                        {opt}
+                      </span>
                     </button>
                   );
                 })}
@@ -734,7 +772,7 @@ export function DiagnosticQuiz({
             <GapsQuestionView
               question={q}
               value={Array.isArray(answer) ? answer : []}
-              onChange={(next) => setAnswer(next)}
+              onChange={(v) => setAnswer(v)}
               disabled={busy}
             />
           )}
@@ -742,13 +780,13 @@ export function DiagnosticQuiz({
           {q.type === "matching" && (
             <MatchingQuestionView
               question={q}
-              right={draft.rightColumns[step] ?? q.right}
+              right={draft.rightColumns[index] ?? q.right}
               value={
                 Array.isArray(answer)
                   ? answer
                   : q.left.map((): string | null => null)
               }
-              onChange={(next) => setAnswer(next)}
+              onChange={(v) => setAnswer(v)}
               disabled={busy}
             />
           )}
@@ -756,41 +794,40 @@ export function DiagnosticQuiz({
       </div>
 
       <div className="flex items-center justify-between gap-3">
+        <span className="chip">
+          odpowiedzi: {answered}/{total}
+        </span>
         <button
           type="button"
-          className="btn-ghost"
-          disabled={busy || step === 0}
-          onClick={() => goTo(step - 1)}
+          className="btn-primary px-6"
+          disabled={busy}
+          onClick={() => void next()}
         >
-          <ArrowLeft size={16} aria-hidden /> Wstecz
+          {busy ? (
+            "Sprawdzanie…"
+          ) : isLast ? (
+            <>
+              Zakończ test <Check size={16} aria-hidden />
+            </>
+          ) : (
+            <>
+              Dalej <ArrowRight size={16} aria-hidden />
+            </>
+          )}
         </button>
-        <span className="chip">
-          {step + 1}/{total}
-        </span>
-        {step < total - 1 ? (
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={busy}
-            onClick={() => goTo(step + 1)}
-          >
-            Dalej <ArrowRight size={16} aria-hidden />
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={busy}
-            onClick={() => void submit()}
-          >
-            <ClipboardCheck size={16} aria-hidden /> Oddaj test
-          </button>
-        )}
       </div>
       <p className="text-center text-xs text-muted">
-        Odpowiedzi zapisują się w tej przeglądarce na bieżąco — możesz odświeżyć
-        stronę i wrócić do testu.
+        Po przejściu dalej nie można wrócić do poprzedniego pytania ani zmienić
+        odpowiedzi.
       </p>
     </div>
+  );
+}
+
+function BackToTheory() {
+  return (
+    <Link href="/teoria" className="btn-ghost mt-6">
+      <ArrowLeft size={14} aria-hidden /> zakładka Teoria
+    </Link>
   );
 }

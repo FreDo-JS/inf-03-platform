@@ -2,13 +2,15 @@
 // Czyste funkcje, bez Reacta i bez bazy. Ocenę liczy serwer; tu tylko ją pokazujemy.
 
 import type { AnswerKey, Json, QuizAnswer } from "@/types/db";
-import type {
-  DiagnosticMeta,
-  DiagnosticQuestion,
-  DiagnosticResult,
-  DiagnosticSection,
-  DiagnosticTest,
-  SectionScore,
+import {
+  DIAGNOSTIC_TEST_ID,
+  type DiagnosticDraft,
+  type DiagnosticMeta,
+  type DiagnosticQuestion,
+  type DiagnosticResult,
+  type DiagnosticSection,
+  type DiagnosticTest,
+  type SectionScore,
 } from "@/types/diagnostic";
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -313,4 +315,63 @@ export function testStamp(test: Pick<DiagnosticTest, "questions">): string {
   for (let i = 0; i < s.length; i++)
     h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0;
   return `${test.questions.length}:${(h >>> 0).toString(36)}`;
+}
+
+// ----------------------------------------------------------------- wersja robocza ucznia (localStorage)
+
+/** Klucz wersji roboczej podejścia w localStorage przeglądarki ucznia. */
+export const DIAGNOSTIC_DRAFT_KEY = `diag:${DIAGNOSTIC_TEST_ID}`;
+
+/** Czy `order` to permutacja 0…n−1 (kolejność pytań wylosowana na start podejścia). */
+export function isOrder(order: unknown, n: number): order is number[] {
+  if (!Array.isArray(order) || order.length !== n) return false;
+  const seen = new Set<number>();
+  for (const i of order) {
+    if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= n || seen.has(i)) return false;
+    seen.add(i);
+  }
+  return true;
+}
+
+/**
+ * Wersja robocza, jeśli pasuje do tego testu — inaczej null (zmieniona treść testu, stary zapis
+ * bez wylosowanej kolejności albo zepsuty wpis).
+ */
+export function validDraft(d: unknown, test: DiagnosticTest): DiagnosticDraft | null {
+  if (!isObj(d)) return null;
+  const n = test.questions.length;
+  const ok =
+    d.stamp === testStamp(test) &&
+    typeof d.name === "string" &&
+    typeof d.className === "string" &&
+    Array.isArray(d.answers) &&
+    d.answers.length === n &&
+    isOrder(d.order, n) &&
+    isObj(d.rightColumns) &&
+    typeof d.startedAt === "number" &&
+    typeof d.step === "number" &&
+    Number.isInteger(d.step) &&
+    d.step >= 0 &&
+    d.step < n;
+  return ok ? (d as DiagnosticDraft) : null;
+}
+
+/** Odczyt JSON-a z localStorage — null przy braku, błędzie albo zablokowanym magazynie. */
+export function readStored(key: string): unknown {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as unknown) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Zapis (albo usunięcie przy null) — tryb prywatny / pełny magazyn nie przerywa testu. */
+export function writeStored(key: string, value: unknown) {
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* test działa dalej, tylko bez wznawiania */
+  }
 }
