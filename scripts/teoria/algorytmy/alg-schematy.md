@@ -36,7 +36,42 @@ w przeciwnym razie
 wypisz wynik
 ```
 
-**Schemat:** owal START → równoległobok „wczytaj a, b” → romb „a > b?” → (TAK) prostokąt „wynik ← a” / (NIE) prostokąt „wynik ← b” → równoległobok „wypisz wynik” → owal STOP.
+**Schemat blokowy** (przykład 1 — rozgałęzienie):
+
+```text
+                        ( START )
+                            |
+                            v
+                     /---------------/
+                    /  wczytaj a, b /
+                   /---------------/
+                            |
+                            v
+                           / \
+                         /     \
+             TAK       /         \      NIE
+          +----------<   a > b ?   >----------+
+          |            \         /            |
+          |              \     /              |
+          |                \ /                |
+          |                                   |
+          v                                   v
+   +------------+                      +------------+
+   | wynik <- a |                      | wynik <- b |
+   +------------+                      +------------+
+          |                                   |
+          +-----------------+-----------------+
+                            |
+                            v
+                     /---------------/
+                    /  wypisz wynik /
+                   /---------------/
+                            |
+                            v
+                        ( STOP )
+```
+
+Czytaj go od START w dół. Z rombu wychodzą dwie drogi: **TAK** (warunek spełniony) i **NIE**; obie schodzą się przed wypisaniem wyniku. Znak `<-` na rysunku to strzałka przypisania `←`.
 
 ## Pętla w pseudokodzie: suma liczb od 1 do n
 
@@ -49,6 +84,48 @@ dopóki i ≤ n wykonuj
     i ← i + 1
 wypisz suma
 ```
+
+**Schemat blokowy** (przykład 2 — pętla):
+
+```text
+                      ( START )
+                          |
+                          v
+                     /------------/
+                    /  wczytaj n /
+                   /------------/
+                          |
+                          v
+                    +-----------+
+                    | suma <- 0 |
+                    | i <- 1    |
+                    +-----------+
+                          |
+                          +<------------------------------+
+                          |                               |
+                          v                               |
+                         / \                              |
+                       /     \                            |
+           NIE       /         \    TAK                   |
+          +--------<  i <= n ?   >--------+               |
+          |          \         /          |               |
+          |            \     /            v               |
+          |              \ /    +------------------+      |
+          |                     | suma <- suma + i |      |
+          |                     | i <- i + 1       |      |
+          |                     +------------------+      |
+          |                               |               |
+          |                               +---------------+
+          v
+    /--------------/
+   /  wypisz suma /
+  /--------------/
+          |
+          v
+      ( STOP )
+```
+
+Pętlę poznasz po strzałce, która **wraca w górę** — tu z bloku `suma <- suma + i` z powrotem do rombu. Dopóki warunek `i <= n` jest spełniony (TAK), wykonuje się wnętrze pętli; gdy przestaje (NIE), algorytm wychodzi z pętli i wypisuje sumę.
 
 ## Na egzaminie
 
