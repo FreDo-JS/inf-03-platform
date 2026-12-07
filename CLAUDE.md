@@ -60,6 +60,7 @@ CHECK-i i funkcje. **Każda zmiana w `supabase/*.sql` musi mieć pokrycie w `tes
 | `048_test_diagnostyczny.sql` | test diagnostyczny w zakładce **Teoria**: `diagnostic_tests` (pytania, klucz, dział/podtemat/wyjaśnienie przy pytaniu; tylko nauczyciel) i `diagnostic_attempts` (wynik z rozbiciem na działy; nauczyciel czyta i kasuje). Uczeń tylko przez `diagnostic_get` / `diagnostic_submit`, bez PIN-u; ocena w `diagnostic_grade` (logika z `submit_attempt`) |
 | `049_test_diagnostyczny_inf03.sql` | treść testu diagnostycznego INF.03 (60 pytań) — **plik generowany**: `node scripts/testy/diagnostyczny-inf03.mjs` (pisze też `docs/test-diagnostyczny-inf03.md`). Upsert — po zmianie pytań wgrywa się go ponownie |
 | `050_teoria_html_css_javascript.sql` | teoria do 13 podtematów działów `html-css` i `javascript` — plik generowany: `node scripts/teoria/generuj.mjs html-css,javascript 050` |
+| `051_praktyka_sklep_meblowy.sql` | zadanie „Sklep meblowy (HTML/CSS/JS)” — witryna z arkusza INF.03 z czerwca 2024 („Nasz zespół”) na motywie sklepu meblowego, 90 min. **Każdy myślnik arkusza = 1 pkt**: 54 testy + 2 kryteria (W7 układ, J9 nazewnictwo); myślniki z kilkoma właściwościami CSS rozbite na osobne. Numer myślnika (W1, C12, J3…) jest na początku nazwy testu. Selektory testów celowo nie zależą od znaczników bloków (`main h2`, `blockquote:nth-of-type(n)`, `:has(> blockquote)`), żeby `<div>` zamiast `<section>` kosztował tylko W6/W10. **Plik generowany**: `node scripts/praktyka/sklep-meblowy.mjs`; wzorzec 54/54, start 1/54 (sprawdzone w Firefoksie na `runnerScript`) |
 | `047_praktyka_zero_jedynkowo.sql` | ocena zero-jedynkowa: **każdy test i kryterium = 1 pkt** (spełnia / nie spełnia). Przelicza stare oceny prac (automat i korekta: zaliczony = 1; kryterium: ≥ połowa punktów = 1), ustawia 1 pkt w zadaniach, liczy procenty od nowa; wyzwalacz `practical_tasks_points_one` ustawia 1 pkt przy każdym zapisie zadania (dlatego ponowne wgranie 007/017/027/038 z wagami się nie wywraca) |
 | `046_praktyka_ocena_kolezenska.sql` | ocenianie koleżeńskie w praktyce: `practical_sessions.peer_review`, tabela `practical_peer_reviews` (tylko nauczyciel), `practical_peer_state` / `practical_peer_submit` dla ucznia (token podejścia). Ocena nie wpływa na wynik; szczegóły w sekcji „Praktyka: ocenianie koleżeńskie” |
 | `045_backend_node_express.sql` | temat 6 działu `inf04-web`: backend w **Node.js + Express** zamiast ASP.NET Core (tytuł, opis działu, linki, notatka). Id podtematu zostaje `inf04-backend-aspnet` (postęp jest do niego przypięty). **Plik generowany**: `node scripts/teoria/backend-node.mjs` z tego samego `.md` co 041; podmienia notatkę tylko, gdy to wciąż wersja o ASP.NET |
@@ -690,7 +691,7 @@ i zegar, żeby usiadł kolejny uczeń. Link do wyniku kopiuje nauczyciel w zakł
 ## Po stronie użytkownika (wciąż otwarte)
 
 1. Wkleić `NEXT_PUBLIC_SUPABASE_ANON_KEY` do `.env.local` (przeze mnie skasowany).
-2. Wykonać migracje **003–050** w Supabase SQL Editor — nic z nich nie było testowane
+2. Wykonać migracje **003–051** w Supabase SQL Editor — nic z nich nie było testowane
    na prawdziwej bazie, tylko na PGlite.
 3. Dopisać konta nauczycieli do tabeli `admins` i wyłączyć publiczną rejestrację.
 
