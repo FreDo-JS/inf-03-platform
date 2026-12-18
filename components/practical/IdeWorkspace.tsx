@@ -78,7 +78,8 @@ export function IdeWorkspace({
   }, [files, activeFile]);
 
   const current = useMemo(() => files.find((f) => f.name === activeFile), [files, activeFile]);
-  const isSqlSeedFile = (name: string) => state.task.runtime === "sql" && name.toLowerCase() === "baza.sql";
+  const isSqlSeedFile = (name: string) =>
+    (state.task.runtime === "sql" || state.task.runtime === "php") && name.toLowerCase() === "baza.sql";
 
   const updateContent = useCallback(
     (content: string) => {
@@ -282,7 +283,9 @@ export function IdeWorkspace({
                 ? "Kod"
                 : state.task.runtime === "sql"
                   ? "Wyniki SQL"
-                  : "Podgląd"}
+                  : state.task.runtime === "php"
+                    ? "Podgląd PHP"
+                    : "Podgląd"}
           </button>
         ))}
       </div>

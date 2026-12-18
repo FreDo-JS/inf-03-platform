@@ -288,6 +288,7 @@ export function TaskEditor({ task, onSaved, onCancel, onOpenAsStudent }: Props) 
                   <option value="html">HTML / CSS / JavaScript</option>
                   <option value="react">React (pliki .jsx)</option>
                   <option value="sql">SQL (baza + kwerendy .sql)</option>
+                  <option value="php">PHP + mysqli (pliki .php + baza .sql)</option>
                 </select>
               </label>
               {draft.runtime === "react" && (
@@ -312,6 +313,18 @@ export function TaskEditor({ task, onSaved, onCancel, onOpenAsStudent }: Props) 
                   <p>
                     Zapytania wykonują się w izolowanym Web Workerze (SQLite WASM z obsługą dialektu MariaDB/MySQL
                     pod INF.03) na świeżej kopii bazy.
+                  </p>
+                </div>
+              )}
+              {draft.runtime === "php" && (
+                <div className="mt-2 space-y-1 text-xs text-muted">
+                  <p>
+                    Dodaj skrypt startowy np. <code>index.php</code>, opcjonalny zrzut bazy <code>baza.sql</code> (dla
+                    ucznia tylko do podglądu) oraz arkusz <code>styl.css</code>.
+                  </p>
+                  <p>
+                    Skrypty PHP 8.3 działają w przeglądarce (Web Worker + WASM) z pełną nakładką <code>mysqli_*</code>,
+                    formularzami <code>GET</code>/<code>POST</code> oraz sesjami — bez obciążania VPS.
                   </p>
                 </div>
               )}

@@ -52,6 +52,7 @@ const POLA_TYPU = {
   source_matches: { file: "index.html", mode: "contains", value: "x" },
   sql_query_result: { file: "kwerendy.sql", schemaFile: "baza.sql", expectedSql: "SELECT 1" },
   sql_db_state: { file: "kwerendy.sql", schemaFile: "baza.sql", checkSql: "SELECT 1", expected: "1" },
+  php_request: { page: "index.php", method: "GET" },
 };
 for (const t of typy) {
   const test = { id: "t1", name: "x", points: 1, type: t, ...(POLA_TYPU[t] ?? {}) };

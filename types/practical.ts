@@ -1,5 +1,5 @@
 // Typy modułu „Praktyka” (symulator części praktycznej INF.03 i INF.04).
-// Obsługiwane środowiska: html, react, sql (PHP dojdzie w kolejnym etapie).
+// Obsługiwane środowiska: html, react, sql, php.
 
 export type ProjectFile = { name: string; content: string };
 
@@ -8,7 +8,7 @@ export type AttemptStatus = "in_progress" | "submitted" | "auto_checked" | "revi
 export type PracticalEndedReason = "completed" | "time_up" | "tab_switch" | "teacher_ended";
 
 /**
- * Jak uruchamiamy pracę ucznia (migracje 037 i 053).
+ * Jak uruchamiamy pracę ucznia (migracje 037, 053 i 055).
  *
  * html  — strona statyczna; testy strukturalne biegną z WYŁĄCZONYM skryptem ucznia
  * react — aplikacja montowana skryptem; bez JS-u strona jest pusta, więc testy
@@ -16,8 +16,10 @@ export type PracticalEndedReason = "completed" | "time_up" | "tab_switch" | "tea
  *         integralność spada do poziomu testów interaction.
  * sql   — zapytania SQL w przeglądarce (Web Worker + SQLite WASM z dialektem MySQL),
  *         z warstwą adaptera gotową na ewentualny kontener MariaDB na VPS.
+ * php   — skrypty PHP 8.3 w przeglądarce (Web Worker + PHP-WASM + nakładka mysqli
+ *         nad SQLite3 + formularze GET/POST), z adapterem gotowym pod kontener Docker.
  */
-export const PRACTICAL_RUNTIMES = ["html", "react", "sql"] as const;
+export const PRACTICAL_RUNTIMES = ["html", "react", "sql", "php"] as const;
 export type PracticalRuntime = (typeof PRACTICAL_RUNTIMES)[number];
 
 export const AUTO_TEST_TYPES = [
@@ -38,6 +40,7 @@ export const AUTO_TEST_TYPES = [
   "source_matches",
   "sql_query_result",
   "sql_db_state",
+  "php_request",
 ] as const;
 export type AutoTestType = (typeof AUTO_TEST_TYPES)[number];
 
@@ -167,6 +170,26 @@ export type SqlDbStateTest = TestBase & {
   expected: string;
 };
 
+/**
+ * Symuluje żądanie HTTP (GET lub POST) do pliku PHP ucznia na świeżej kopii bazy
+ * startowej. Pozwala sprawdzić odpowiedź HTML/tekst oraz stan bazy po wykonaniu
+ * skryptu (np. czy formularz POST dopisał nowy wiersz przez mysqli_query).
+ */
+export type PhpRequestTest = TestBase & {
+  type: "php_request";
+  page: string;
+  method?: "GET" | "POST";
+  query?: string;
+  postData?: Record<string, string>;
+  schemaFile?: string;
+  bodyMode?: "contains" | "not_contains" | "regex";
+  bodyValue?: string;
+  ignoreCase?: boolean;
+  checkSql?: string;
+  expectedSqlValue?: string;
+  followRedirects?: boolean;
+};
+
 export type AutoTest =
   | FileNotEmptyTest
   | SelectorCountTest
@@ -184,7 +207,8 @@ export type AutoTest =
   | FileContentTest
   | SourceMatchesTest
   | SqlQueryResultTest
-  | SqlDbStateTest;
+  | SqlDbStateTest
+  | PhpRequestTest;
 
 /** Typy, dla których kod ucznia musi działać (reszta jest sprawdzana z wyłączonym JS). */
 export const SCRIPT_TEST_TYPES: readonly AutoTestType[] = ["interaction", "no_js_errors"];

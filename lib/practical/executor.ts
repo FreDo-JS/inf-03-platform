@@ -8,6 +8,8 @@
 // MariaDB/PHP, wystarczy dopiąć drugi adapter spełniający ten sam interfejs —
 // bez zmian w formacie zadań, testach automatycznych ani komponentach IDE.
 
+import type { ProjectFile } from "@/types/practical";
+
 export type ExecutionBackend = "browser-wasm" | "docker-remote";
 
 export type SqlCell = string | number | null;
@@ -70,4 +72,60 @@ export type SqlRunResult = {
 export interface SqlExecutor {
   readonly backend: ExecutionBackend;
   run(req: SqlRunRequest): Promise<SqlRunResult>;
+}
+
+export type PhpHttpMethod = "GET" | "POST";
+
+export type PhpRunRequest = {
+  /** Wszystkie pliki projektu ucznia (.php, .html, .css, .js, .sql, .txt). */
+  files: readonly ProjectFile[];
+  /** Uruchamiany plik PHP (np. "index.php"). */
+  entry: string;
+  /** Metoda żądania HTTP (domyślnie GET). */
+  method?: PhpHttpMethod;
+  /** Parametry adresu URL dla $_GET (np. "kat=1&sort=cena", bez wiodącego "?"). */
+  query?: string;
+  /** Pola formularza dla $_POST jako lista par (obsługuje także tablice np. opcje[]). */
+  postFields?: ReadonlyArray<readonly [string, string]>;
+  /** Ciasteczka przekazywane do PHP (np. PHPSESSID, własne setcookie). */
+  cookies?: Record<string, string>;
+  /** Plik bazy startowej (.sql). Brak = automatyczne wykrycie pliku baza.sql. */
+  schemaFile?: string;
+  /**
+   * true (domyślnie) = świeża kopia bazy z schemaFile przed żądaniem;
+   * false = zachowuje zmiany z poprzednich żądań (interaktywna praca z formularzami).
+   */
+  resetDb?: boolean;
+  /** true = czyści pliki sesji PHP ($_SESSION) przed żądaniem. */
+  resetSession?: boolean;
+  /** true (domyślnie) = podąża za nagłówkiem Location (Post/Redirect/Get, maks. 5 skoków). */
+  followRedirects?: boolean;
+  /** Opcjonalne zapytanie SQL sprawdzające stan bazy PO wykonaniu żądania PHP. */
+  verifySql?: string;
+  /** true = dołącza aktualny stan tabel bazy (do zakładki „Stan bazy” w podglądzie). */
+  inspectSchema?: boolean;
+  /** Limit czasu wykonania skryptu w ms (domyślnie 5000 ms). */
+  timeoutMs?: number;
+};
+
+export type PhpRunResult = {
+  ok: boolean;
+  status: number;
+  html: string;
+  errors: string[];
+  headers: Record<string, string[]>;
+  cookies: Record<string, string>;
+  finalEntry: string;
+  finalQuery: string;
+  redirected: boolean;
+  schema?: SqlSchemaTable[];
+  verify?: SqlStatementOutcome;
+  backend: ExecutionBackend;
+  durationMs: number;
+};
+
+export interface PhpExecutor {
+  readonly backend: ExecutionBackend;
+  run(req: PhpRunRequest): Promise<PhpRunResult>;
+  reset(): void;
 }

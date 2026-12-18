@@ -9,6 +9,7 @@ import {
   writeToSandbox,
 } from "@/lib/practical/preview";
 import { prepareReactProject } from "@/lib/practical/jsx";
+import { PhpPreviewPane } from "@/components/practical/PhpPreviewPane";
 import { SqlPreviewPane } from "@/components/practical/SqlPreviewPane";
 import type { PracticalRuntime, ProjectFile } from "@/types/practical";
 
@@ -32,6 +33,9 @@ const LEVEL_STYLE: Record<ConsoleEntry["level"], string> = {
 export function PreviewPane({ files, revision, runtime = "html" }: Props) {
   if (runtime === "sql") {
     return <SqlPreviewPane files={files} revision={revision} />;
+  }
+  if (runtime === "php") {
+    return <PhpPreviewPane files={files} revision={revision} />;
   }
   return <WebPreviewPane files={files} revision={revision} runtime={runtime} />;
 }

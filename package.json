@@ -11,13 +11,15 @@
     "copy:monaco": "node scripts/copy-monaco.mjs",
     "build:react": "node scripts/build-sandbox-react.mjs",
     "build:sql": "node scripts/build-sandbox-sql.mjs",
-    "vendor": "node scripts/copy-monaco.mjs && node scripts/build-sandbox-react.mjs && node scripts/build-sandbox-sql.mjs",
+    "build:php": "node scripts/build-sandbox-php.mjs",
+    "vendor": "node scripts/copy-monaco.mjs && node scripts/build-sandbox-react.mjs && node scripts/build-sandbox-sql.mjs && node scripts/build-sandbox-php.mjs",
     "predev": "npm run vendor",
     "prebuild": "npm run vendor",
     "test:sql": "node tests/sql/run-all.mjs"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
+    "@php-wasm/web-8-3": "^3.1.54",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.116.0",
     "emmet-monaco-es": "^5.7.0",

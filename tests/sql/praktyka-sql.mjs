@@ -60,6 +60,8 @@ await db.exec(`
 const numerowane = readdirSync(root).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
 for (const f of ["schema.sql", numerowane[0], "seed.sql", ...numerowane.slice(1)]) {
   await db.exec(f === "schema.sql" ? read(f).replace("create extension if not exists pgcrypto;", "") : read(f));
+  // Sprawdzenie idempotencji 053 w chwili jej wejścia (przed 055, która rozszerza runtime o 'php')
+  if (f === "053_praktyka_sql.sql") await db.exec(read(f));
 }
 
 let pass = 0, fail = 0;
@@ -229,10 +231,9 @@ console.log("\n== SILNIK SQL (SQL.JS + DIALEKT MYSQL) ==");
 console.log("\n== IDEMPOTENCJA ==");
 {
   const przed = (await jeden(`select count(*)::int n from practical_tasks`)).n;
-  await db.exec(read("053_praktyka_sql.sql"));
   await db.exec(read("054_praktyka_sql_zadanie.sql"));
   const po = (await jeden(`select count(*)::int n from practical_tasks`)).n;
-  ok("ponowne uruchomienie 053 + 054 nie dubluje zadania", przed === po, `${przed} → ${po}`);
+  ok("ponowne uruchomienie 054 nie dubluje zadania", przed === po, `${przed} → ${po}`);
 }
 
 console.log(`\n${pass} ok, ${fail} fail`);

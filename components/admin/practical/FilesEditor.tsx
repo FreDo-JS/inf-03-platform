@@ -25,7 +25,7 @@ export function FilesEditor({ files, onChange, label, hint, height = 260 }: Prop
   const addFile = () => {
     const name = newName.trim();
     if (!isProjectFileName(name)) {
-      setError("Nazwa: litery, cyfry, _ lub -, rozszerzenie .html, .css, .js, .jsx, .sql albo .txt");
+      setError("Nazwa: litery, cyfry, _ lub -, rozszerzenie .html, .css, .js, .jsx, .php, .sql albo .txt");
       return;
     }
     if (files.some((f) => f.name === name)) {

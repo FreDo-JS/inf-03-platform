@@ -8,6 +8,8 @@
 // Każdy test dostaje świeży iframe (sandbox bez allow-same-origin) i limit czasu.
 
 import { prepareReactProject } from "@/lib/practical/jsx";
+import { getPhpExecutor } from "@/lib/practical/phpExecutor";
+import { runPhpAutoTest } from "@/lib/practical/phpTests";
 import { SANDBOX_URL, buildPreviewDocument, writeToSandbox } from "@/lib/practical/preview";
 import { RUNNER_SCRIPT } from "@/lib/practical/runnerScript";
 import { getSqlExecutor } from "@/lib/practical/sqlExecutor";
@@ -235,6 +237,26 @@ export async function runAutoTests(
     }
   }
 
+  // Kesz wyrenderowanych stron .php dla domyślnego GET (żeby 8 testów DOM na index.php
+  // nie uruchamiało PHP-WASM 8 razy z rzędu dla identycznego stanu wejściowego).
+  const phpRenderCache = new Map<string, { ok: boolean; html: string; error?: string }>();
+  const renderPhpPage = async (page: string): Promise<{ ok: boolean; html: string; error?: string }> => {
+    const cached = phpRenderCache.get(page);
+    if (cached) return cached;
+    const res = await getPhpExecutor().run({
+      files,
+      entry: page,
+      method: "GET",
+      resetDb: true,
+      resetSession: true,
+    });
+    const entry = res.ok
+      ? { ok: true, html: res.html }
+      : { ok: false, html: "", error: res.errors[0] ?? `Błąd wykonania ${page} (HTTP ${res.status}).` };
+    phpRenderCache.set(page, entry);
+    return entry;
+  };
+
   for (const [index, test] of tests.entries()) {
     onProgress?.({ done: index, total: tests.length, current: test.name });
 
@@ -246,12 +268,22 @@ export async function runAutoTests(
         outcome = runSourceTest(files, test);
       } else if (test.type === "sql_query_result" || test.type === "sql_db_state") {
         outcome = await runSqlAutoTest(files, test, getSqlExecutor());
+      } else if (test.type === "php_request") {
+        outcome = await runPhpAutoTest(files, test, getPhpExecutor());
       } else if (prepareError !== null) {
         outcome = { passed: false, message: prepareError };
       } else {
         const page = "page" in test ? test.page : "";
         if (!files.some((f) => f.name === page)) {
           outcome = { passed: false, message: `Brak pliku ${page} w pracy.` };
+        } else if (runtime === "php" && page.endsWith(".php")) {
+          const rendered = await renderPhpPage(page);
+          if (!rendered.ok) {
+            outcome = { passed: false, message: `Błąd PHP (${page}): ${rendered.error ?? "błąd wykonania"}` };
+          } else {
+            const renderedFiles = files.map((f) => (f.name === page ? { ...f, content: rendered.html } : f));
+            outcome = await runInFrame(renderedFiles, test, page, runtime, prelude);
+          }
         } else {
           outcome = await runInFrame(runFiles, test, page, runtime, prelude);
         }

@@ -14,7 +14,14 @@ export type PreviewMessage =
   | { type: "sandbox-ready" }
   | { type: "ready" }
   | { type: "console"; level: "log" | "info" | "warn" | "error"; text: string }
-  | { type: "navigate"; page: string }
+  | { type: "navigate"; page: string; query?: string }
+  | {
+      type: "form-submit";
+      method: "GET" | "POST";
+      action: string;
+      query: string;
+      fields: Array<[string, string]>;
+    }
   | { type: "test-result"; payload: unknown };
 
 /**
@@ -31,10 +38,12 @@ export function writeToSandbox(frame: HTMLIFrameElement | null, html: string): v
 }
 
 /** Skrypt mostka wstrzykiwany jako PIERWSZY element <head> — przed kodem ucznia. */
-function bridgeScript(frameId: string): string {
+function bridgeScript(frameId: string, enableFormBridge: boolean, currentPage: string): string {
   return `
 (function () {
   var FRAME_ID = ${JSON.stringify(frameId)};
+  var FORM_BRIDGE = ${JSON.stringify(enableFormBridge)};
+  var CURRENT_PAGE = ${JSON.stringify(currentPage)};
   function post(msg) {
     try { parent.postMessage(Object.assign({ source: "inf03-preview", frameId: FRAME_ID }, msg), "*"); } catch (e) {}
   }
@@ -55,22 +64,50 @@ function bridgeScript(frameId: string): string {
   window.addEventListener("unhandledrejection", function (e) {
     post({ type: "console", level: "error", text: "Nieobsłużony błąd Promise: " + fmt(e.reason) });
   });
-  // kliknięcie linku do innego pliku projektu przełącza stronę w podglądzie
+  // kliknięcie linku do innego pliku projektu przełącza stronę w podglądzie (z zachowaniem ?query)
   document.addEventListener("click", function (e) {
     var el = e.target;
     while (el && el.nodeType === 1 && !el.hasAttribute("data-inf03-page")) el = el.parentElement;
     if (el && el.nodeType === 1) {
       e.preventDefault();
-      post({ type: "navigate", page: el.getAttribute("data-inf03-page") });
+      post({
+        type: "navigate",
+        page: el.getAttribute("data-inf03-page"),
+        query: el.getAttribute("data-inf03-query") || "",
+      });
     }
   });
-  // Formularze: obsługa POST/GET dojdzie z etapem PHP. Na razie nie przeładowujemy podglądu.
-  // Gdy kod ucznia sam obsłużył zdarzenie (React robi to na kontenerze aplikacji,
-  // czyli zanim submit dojdzie do document), nie zawracamy mu głowy ostrzeżeniem.
+  // Formularze: w trybie PHP przekazujemy GET/POST do Web Workera PHP-WASM;
+  // w trybie statycznym HTML zostawiamy bezpieczną informację w konsoli.
   document.addEventListener("submit", function (e) {
     if (e.defaultPrevented) return;
     e.preventDefault();
-    post({ type: "console", level: "warn", text: "Wysłanie formularza zadziała po dodaniu obsługi PHP. Podgląd pokazuje samą stronę." });
+    if (!FORM_BRIDGE) {
+      post({ type: "console", level: "warn", text: "Wysłanie formularza działa w zadaniach w trybie PHP. Podgląd HTML pokazuje samą stronę." });
+      return;
+    }
+    var form = e.target;
+    if (!form || form.tagName !== "FORM") return;
+    var methodRaw = (form.getAttribute("method") || "GET").toUpperCase();
+    var method = methodRaw === "POST" ? "POST" : "GET";
+    var action = form.getAttribute("data-inf03-action") || CURRENT_PAGE;
+    var query = form.getAttribute("data-inf03-query") || "";
+    var fields = [];
+    try {
+      var fd = new FormData(form);
+      fd.forEach(function (val, key) {
+        if (typeof val === "string") fields.push([String(key), val]);
+      });
+      var sub = e.submitter;
+      if (sub && sub.name) {
+        var already = fields.some(function (p) { return p[0] === sub.name && p[1] === (sub.value || ""); });
+        if (!already) fields.push([String(sub.name), String(sub.value || "")]);
+      }
+    } catch (err) {
+      post({ type: "console", level: "error", text: "Nie udało się odczytać pól formularza." });
+      return;
+    }
+    post({ type: "form-submit", method: method, action: action, query: query, fields: fields });
   });
   document.addEventListener("DOMContentLoaded", function () { post({ type: "ready" }); });
 })();`;
@@ -83,6 +120,15 @@ function baseName(href: string): string {
   const cleaned = href.trim().split("#")[0]?.split("?")[0] ?? "";
   const parts = cleaned.split("/");
   return parts[parts.length - 1] ?? "";
+}
+
+function splitHrefQuery(href: string): { pathName: string; query: string } {
+  const noHash = href.trim().split("#")[0] ?? "";
+  const qIdx = noHash.indexOf("?");
+  const rawPath = qIdx >= 0 ? noHash.slice(0, qIdx) : noHash;
+  const query = qIdx >= 0 ? noHash.slice(qIdx + 1) : "";
+  const parts = rawPath.split("/");
+  return { pathName: parts[parts.length - 1] ?? "", query };
 }
 
 export type BuildResult = { html: string; missing: string[] };
@@ -101,23 +147,29 @@ export function buildPreviewDocument(
     disableStudentScripts?: boolean;
     /** React i rejestr modułów dla zadań reactowych (patrz lib/practical/jsx.ts). */
     preludeScript?: string;
+    /** Gotowy HTML wyrenderowany przez PHP (zastępuje treść pliku `page`). */
+    overrideHtml?: string;
+    /** true = mostek przechwytuje formularze GET/POST i wysyła je do rodzica (tryb PHP). */
+    enableFormBridge?: boolean;
   },
 ): BuildResult {
   const pageFile = byName(files, page);
   const missing: string[] = [];
 
-  if (!pageFile) {
+  if (!pageFile && options.overrideHtml === undefined) {
     return {
       html: `<!DOCTYPE html><html lang="pl"><body style="font-family:sans-serif;padding:1rem">Brak pliku ${escapeHtml(page)}</body></html>`,
       missing: [page],
     };
   }
 
+  const rawHtml = options.overrideHtml ?? pageFile?.content ?? "";
+
   if (typeof DOMParser === "undefined") {
-    return { html: pageFile.content, missing };
+    return { html: rawHtml, missing };
   }
 
-  const doc = new DOMParser().parseFromString(pageFile.content || "<!DOCTYPE html><html><body></body></html>", "text/html");
+  const doc = new DOMParser().parseFromString(rawHtml || "<!DOCTYPE html><html><body></body></html>", "text/html");
 
   // <link rel="stylesheet" href="styl.css"> → <style>…</style>
   doc.querySelectorAll("link[href]").forEach((link) => {
@@ -159,14 +211,35 @@ export function buildPreviewDocument(
 
   // linki do innych stron projektu — przełączają podgląd zamiast wychodzić z aplikacji
   doc.querySelectorAll("a[href]").forEach((a) => {
-    const href = a.getAttribute("href") ?? "";
-    if (/^(https?:|mailto:|tel:|#)/i.test(href.trim())) return;
-    const name = baseName(href);
-    if (byName(files, name)) {
-      a.setAttribute("data-inf03-page", name);
+    const href = (a.getAttribute("href") ?? "").trim();
+    if (!href || /^(https?:|mailto:|tel:|#|javascript:)/i.test(href)) return;
+    const { pathName, query } = splitHrefQuery(href);
+    const target = pathName === "" && query !== "" ? page : pathName;
+    if (byName(files, target)) {
+      a.setAttribute("data-inf03-page", target);
+      if (query) a.setAttribute("data-inf03-query", query);
       a.setAttribute("href", "#");
     }
   });
+
+  // formularze w trybie PHP: rozwiązujemy atrybut action do pliku projektu + opcjonalnego query
+  if (options.enableFormBridge === true) {
+    doc.querySelectorAll("form").forEach((form) => {
+      const rawAction = (form.getAttribute("action") ?? "").trim();
+      if (!rawAction || rawAction === "#" || rawAction.startsWith("?")) {
+        form.setAttribute("data-inf03-action", page);
+        if (rawAction.startsWith("?")) {
+          form.setAttribute("data-inf03-query", rawAction.slice(1));
+        }
+        return;
+      }
+      if (/^(https?:|mailto:|tel:|javascript:)/i.test(rawAction)) return;
+      const { pathName, query } = splitHrefQuery(rawAction);
+      const target = pathName || page;
+      form.setAttribute("data-inf03-action", target);
+      if (query) form.setAttribute("data-inf03-query", query);
+    });
+  }
 
   // Kolejność w <head> ma znaczenie: mostek pierwszy, żeby przechwycić błędy
   // i console.log kodu ucznia; potem React z rejestrem modułów, bo kod ucznia
@@ -174,7 +247,11 @@ export function buildPreviewDocument(
   const head = doc.head ?? doc.createElement("head");
   if (!doc.head) doc.documentElement.prepend(head);
 
-  const wstepne = [bridgeScript(options.frameId), options.preludeScript, options.extraScript]
+  const wstepne = [
+    bridgeScript(options.frameId, options.enableFormBridge === true, page),
+    options.preludeScript,
+    options.extraScript,
+  ]
     .filter((src): src is string => typeof src === "string" && src !== "")
     .reverse(); // prepend odwraca kolejność
   for (const src of wstepne) {
@@ -212,7 +289,7 @@ export function isPreviewMessage(
 // Atrybut sandbox nakłada gospodarz piaskownicy na ramkę wewnętrzną
 // (public/sandbox.html) — tam działa kod ucznia z origin null.
 
-/** Strony, które da się wyświetlić w podglądzie. */
+/** Strony, które da się wyświetlić w podglądzie (.html oraz .php). */
 export function previewablePages(files: readonly ProjectFile[]): string[] {
-  return files.filter((f) => f.name.endsWith(".html")).map((f) => f.name);
+  return files.filter((f) => f.name.endsWith(".html") || f.name.endsWith(".php")).map((f) => f.name);
 }

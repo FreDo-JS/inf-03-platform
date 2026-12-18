@@ -23,8 +23,8 @@ export const PRACTICAL_LIMITS = {
   pasteLog: 200, // od tylu znaków wklejenie trafia do dziennika
 } as const;
 
-// jsx doszło z migracją 037 (React), sql z migracją 053 (SQL) — wzorzec jak w SQL-u
-const FILE_NAME_RE = /^[A-Za-z0-9_-]{1,40}\.(html|css|js|jsx|sql|txt)$/;
+// jsx doszło z migracją 037 (React), sql z 053 (SQL), php z 055 (PHP) — wzorzec jak w SQL-u
+const FILE_NAME_RE = /^[A-Za-z0-9_-]{1,40}\.(html|css|js|jsx|php|sql|txt)$/;
 // te same znaki co practical_clean_name() w SQL
 const NAME_RE = /^[\p{L}][\p{L} '-]*$/u;
 
@@ -72,7 +72,7 @@ export function validateAutoTest(test: AutoTest, fileNames: readonly string[]): 
   const requirePage = (page: string) => {
     if (!page) errors.push("Wybierz stronę do sprawdzenia.");
     else if (!fileNames.includes(page)) errors.push(`Plik ${page} nie istnieje w zadaniu.`);
-    else if (!page.endsWith(".html")) errors.push("Testy strony działają na plikach .html.");
+    else if (!page.endsWith(".html") && !page.endsWith(".php")) errors.push("Testy strony działają na plikach .html lub .php.");
   };
   const requireSelector = (selector: string) => {
     if (!selector?.trim()) errors.push("Podaj selektor CSS.");
@@ -188,6 +188,36 @@ export function validateAutoTest(test: AutoTest, fileNames: readonly string[]): 
       else if (test.checkSql.length > 4000) errors.push("Zapytanie sprawdzające jest za długie (maks. 4000 znaków).");
       if (test.expected === undefined || test.expected.trim().length === 0) errors.push("Podaj oczekiwaną wartość wyniku.");
       else if (test.expected.length > 500) errors.push("Oczekiwana wartość jest za długa (maks. 500 znaków).");
+      break;
+    case "php_request":
+      if (!test.page) errors.push("Wybierz plik PHP do uruchomienia.");
+      else if (!fileNames.includes(test.page)) errors.push(`Plik ${test.page} nie istnieje w zadaniu.`);
+      else if (!test.page.endsWith(".php")) errors.push("Test php_request wymaga pliku z rozszerzeniem .php.");
+      if (test.method !== undefined && test.method !== "GET" && test.method !== "POST") {
+        errors.push("Metoda żądania musi być GET lub POST.");
+      }
+      if (test.query && test.query.length > 1000) {
+        errors.push("Parametry URL (query) są za długie (maks. 1000 znaków).");
+      }
+      if (test.schemaFile && !fileNames.includes(test.schemaFile)) {
+        errors.push(`Plik bazy ${test.schemaFile} nie istnieje w zadaniu.`);
+      }
+      if (test.bodyMode) {
+        if (!test.bodyValue?.trim()) errors.push("Podaj szukany fragment odpowiedzi HTML.");
+        else if (test.bodyValue.length > 500) errors.push("Szukany fragment odpowiedzi jest za długi (maks. 500 znaków).");
+        if (test.bodyMode === "regex" && test.bodyValue) {
+          try {
+            new RegExp(test.bodyValue);
+          } catch {
+            errors.push("Nieprawidłowe wyrażenie regularne w odpowiedzi HTML.");
+          }
+        }
+      }
+      if (test.checkSql?.trim()) {
+        if (test.checkSql.length > 4000) errors.push("Zapytanie sprawdzające bazę jest za długie (maks. 4000 znaków).");
+        if (!test.expectedSqlValue?.trim()) errors.push("Podaj oczekiwaną wartość zapytania sprawdzającego bazę.");
+        else if (test.expectedSqlValue.length > 500) errors.push("Oczekiwana wartość z bazy jest za długa (maks. 500 znaków).");
+      }
       break;
   }
   return errors;

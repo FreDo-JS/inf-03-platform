@@ -29,6 +29,7 @@ const TYPE_LABEL: Record<AutoTestType, string> = {
   source_matches: "Kod źródłowy zawiera / nie zawiera",
   sql_query_result: "SQL: wynik zapytania (SELECT)",
   sql_db_state: "SQL: stan bazy po skrypcie (INSERT / UPDATE / DELETE)",
+  php_request: "PHP: żądanie GET / POST i stan bazy",
 };
 
 /** Tryby testu na kodzie źródłowym — inne niż przy porównywaniu tekstu w DOM. */
@@ -101,7 +102,44 @@ function emptyTest(type: AutoTestType, page: string, file: string, fileNames: re
         checkSql: "",
         expected: "",
       };
+    case "php_request": {
+      const phpPage = fileNames.find((f) => f.toLowerCase().endsWith(".php")) ?? page;
+      const hasSeed = fileNames.some((f) => f.toLowerCase() === "baza.sql");
+      return {
+        ...base,
+        type,
+        page: phpPage,
+        method: "GET",
+        query: "",
+        schemaFile: hasSeed ? schemaFile : undefined,
+        bodyMode: "contains",
+        bodyValue: "",
+        ignoreCase: true,
+        followRedirects: true,
+      };
+    }
   }
+}
+
+function postDataToLines(postData?: Record<string, string>): string {
+  if (!postData) return "";
+  return Object.entries(postData)
+    .map(([k, v]) => `${k}=${v}`)
+    .join("\n");
+}
+
+function linesToPostData(text: string): Record<string, string> | undefined {
+  const out: Record<string, string> = {};
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const eq = line.indexOf("=");
+    if (eq <= 0) continue;
+    const k = line.slice(0, eq).trim();
+    const v = line.slice(eq + 1);
+    if (k) out[k] = v;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 export function AutoTestsEditor({ tests, onChange, fileNames, pageNames }: Props) {
@@ -175,14 +213,17 @@ export function AutoTestsEditor({ tests, onChange, fileNames, pageNames }: Props
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                   {"page" in test && (
                     <label className="text-xs text-muted">
-                      Strona
+                      {test.type === "php_request" ? "Plik PHP" : "Strona"}
                       <select
                         className="input mt-1 py-1.5 text-sm"
                         value={test.page}
                         onChange={(e) => update(test.id, { page: e.target.value } as Partial<AutoTest>)}
                       >
-                        {pageNames.length === 0 && <option value="">brak plików .html</option>}
-                        {pageNames.map((p) => (
+                        {pageNames.length === 0 && <option value="">brak plików .html / .php</option>}
+                        {(test.type === "php_request"
+                          ? pageNames.filter((p) => p.endsWith(".php"))
+                          : pageNames
+                        ).map((p) => (
                           <option key={p} value={p}>
                             {p}
                           </option>
@@ -537,6 +578,145 @@ export function AutoTestsEditor({ tests, onChange, fileNames, pageNames }: Props
                           onChange={(e) => update(test.id, { expected: e.target.value } as Partial<AutoTest>)}
                         />
                       </label>
+                    </>
+                  )}
+                  {test.type === "php_request" && (
+                    <>
+                      <label className="text-xs text-muted">
+                        Metoda HTTP
+                        <select
+                          className="input mt-1 py-1.5 text-sm"
+                          value={test.method ?? "GET"}
+                          onChange={(e) =>
+                            update(test.id, { method: e.target.value as "GET" | "POST" } as Partial<AutoTest>)
+                          }
+                        >
+                          <option value="GET">GET</option>
+                          <option value="POST">POST</option>
+                        </select>
+                      </label>
+                      <label className="text-xs text-muted">
+                        Plik bazy startowej (opcjonalnie)
+                        <select
+                          className="input mt-1 py-1.5 text-sm"
+                          value={test.schemaFile ?? ""}
+                          onChange={(e) =>
+                            update(test.id, {
+                              schemaFile: e.target.value === "" ? undefined : e.target.value,
+                            } as Partial<AutoTest>)
+                          }
+                        >
+                          <option value="">auto (baza.sql)</option>
+                          {fileNames.map((f) => (
+                            <option key={f} value={f}>
+                              {f}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="text-xs text-muted">
+                        Parametry URL ($_GET, opcjonalnie)
+                        <input
+                          className="input mt-1 py-1.5 font-mono text-sm"
+                          placeholder="np. kat=1&sort=cena"
+                          value={test.query ?? ""}
+                          maxLength={1000}
+                          onChange={(e) => update(test.id, { query: e.target.value } as Partial<AutoTest>)}
+                        />
+                      </label>
+                      {(test.method ?? "GET") === "POST" && (
+                        <label className="text-xs text-muted sm:col-span-2">
+                          Pola formularza $_POST (po jednym w linii: klucz=wartość)
+                          <textarea
+                            className="input mt-1 min-h-[4rem] py-1.5 font-mono text-xs"
+                            placeholder={"nazwa=Klawiatura mechaniczna\ncena=299\nkategoria_id=1"}
+                            value={postDataToLines(test.postData)}
+                            onChange={(e) =>
+                              update(test.id, { postData: linesToPostData(e.target.value) } as Partial<AutoTest>)
+                            }
+                          />
+                        </label>
+                      )}
+                      <label className="text-xs text-muted">
+                        Sprawdzenie odpowiedzi HTML
+                        <select
+                          className="input mt-1 py-1.5 text-sm"
+                          value={test.bodyMode ?? ""}
+                          onChange={(e) =>
+                            update(test.id, {
+                              bodyMode:
+                                e.target.value === ""
+                                  ? undefined
+                                  : (e.target.value as "contains" | "not_contains" | "regex"),
+                            } as Partial<AutoTest>)
+                          }
+                        >
+                          <option value="">nie sprawdzaj treści HTML</option>
+                          <option value="contains">zawiera tekst</option>
+                          <option value="not_contains">nie zawiera tekstu</option>
+                          <option value="regex">pasuje do wyrażenia regularnego</option>
+                        </select>
+                      </label>
+                      {test.bodyMode && (
+                        <label className="text-xs text-muted">
+                          Szukany fragment w odpowiedzi HTML
+                          <input
+                            className="input mt-1 py-1.5 font-mono text-sm"
+                            placeholder="np. Dodano produkt"
+                            value={test.bodyValue ?? ""}
+                            maxLength={500}
+                            onChange={(e) => update(test.id, { bodyValue: e.target.value } as Partial<AutoTest>)}
+                          />
+                        </label>
+                      )}
+                      <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
+                        {test.bodyMode && (
+                          <label className="flex items-center gap-2 text-xs text-muted">
+                            <input
+                              type="checkbox"
+                              className="h-3.5 w-3.5 accent-[#2de2c1]"
+                              checked={test.ignoreCase ?? false}
+                              onChange={(e) => update(test.id, { ignoreCase: e.target.checked } as Partial<AutoTest>)}
+                            />
+                            ignoruj wielkość liter
+                          </label>
+                        )}
+                        <label className="flex items-center gap-2 text-xs text-muted">
+                          <input
+                            type="checkbox"
+                            className="h-3.5 w-3.5 accent-[#2de2c1]"
+                            checked={test.followRedirects !== false}
+                            onChange={(e) =>
+                              update(test.id, { followRedirects: e.target.checked } as Partial<AutoTest>)
+                            }
+                          />
+                          podążaj za przekierowaniem Location (Post/Redirect/Get)
+                        </label>
+                      </div>
+                      <label className="text-xs text-muted sm:col-span-2">
+                        Zapytanie sprawdzające stan bazy PO żądaniu PHP (opcjonalnie)
+                        <textarea
+                          className="input mt-1 min-h-[3.5rem] py-1.5 font-mono text-xs"
+                          placeholder="SELECT COUNT(*) FROM zgloszenia WHERE imie = 'Anna'"
+                          value={test.checkSql ?? ""}
+                          maxLength={4000}
+                          onChange={(e) => update(test.id, { checkSql: e.target.value } as Partial<AutoTest>)}
+                        />
+                      </label>
+                      {(test.checkSql?.trim() ?? "") !== "" && (
+                        <label className="text-xs text-muted sm:col-span-2">
+                          Oczekiwana wartość pierwszej komórki wyniku z bazy
+                          <input
+                            className="input mt-1 py-1.5 font-mono text-sm"
+                            placeholder="np. 1"
+                            value={test.expectedSqlValue ?? ""}
+                            maxLength={500}
+                            onChange={(e) =>
+                              update(test.id, { expectedSqlValue: e.target.value } as Partial<AutoTest>)
+                            }
+                          />
+                        </label>
+                      )}
                     </>
                   )}
                 </div>
