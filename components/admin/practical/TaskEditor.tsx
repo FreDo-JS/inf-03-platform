@@ -287,6 +287,7 @@ export function TaskEditor({ task, onSaved, onCancel, onOpenAsStudent }: Props) 
                 >
                   <option value="html">HTML / CSS / JavaScript</option>
                   <option value="react">React (pliki .jsx)</option>
+                  <option value="sql">SQL (baza + kwerendy .sql)</option>
                 </select>
               </label>
               {draft.runtime === "react" && (
@@ -299,6 +300,18 @@ export function TaskEditor({ task, onSaved, onCancel, onOpenAsStudent }: Props) 
                   <p className="text-warn">
                     Uwaga: w zadaniu reactowym testy strukturalne biegną z włączonym skryptem ucznia (bez niego strona
                     jest pusta), więc są tak samo odporne na manipulację jak testy scenariuszowe — nie bardziej.
+                  </p>
+                </div>
+              )}
+              {draft.runtime === "sql" && (
+                <div className="mt-2 space-y-1 text-xs text-muted">
+                  <p>
+                    Dodaj plik bazy startowej <code>baza.sql</code> (dla ucznia będzie tylko do podglądu) oraz plik
+                    kwerend np. <code>kwerendy.sql</code>.
+                  </p>
+                  <p>
+                    Zapytania wykonują się w izolowanym Web Workerze (SQLite WASM z obsługą dialektu MariaDB/MySQL
+                    pod INF.03) na świeżej kopii bazy.
                   </p>
                 </div>
               )}

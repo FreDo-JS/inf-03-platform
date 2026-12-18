@@ -27,6 +27,8 @@ const TYPE_LABEL: Record<AutoTestType, string> = {
   no_js_errors: "Strona działa bez błędów JavaScript",
   file_content: "Zawartość pliku (źródło)",
   source_matches: "Kod źródłowy zawiera / nie zawiera",
+  sql_query_result: "SQL: wynik zapytania (SELECT)",
+  sql_db_state: "SQL: stan bazy po skrypcie (INSERT / UPDATE / DELETE)",
 };
 
 /** Tryby testu na kodzie źródłowym — inne niż przy porównywaniu tekstu w DOM. */
@@ -42,8 +44,10 @@ const MODE_LABEL: Record<TextMatchMode, string> = {
   regex: "pasuje do wyrażenia",
 };
 
-function emptyTest(type: AutoTestType, page: string, file: string): AutoTest {
+function emptyTest(type: AutoTestType, page: string, file: string, fileNames: readonly string[]): AutoTest {
   const base = { id: newLocalId("t"), name: "", points: 1 };
+  const schemaFile = fileNames.find((f) => f.toLowerCase() === "baza.sql") ?? file;
+  const queryFile = fileNames.find((f) => f.toLowerCase().endsWith(".sql") && f !== schemaFile) ?? file;
   switch (type) {
     case "file_not_empty":
       return { ...base, type, file };
@@ -77,6 +81,26 @@ function emptyTest(type: AutoTestType, page: string, file: string): AutoTest {
       return { ...base, type, file, mode: "contains", value: "", ignoreCase: false, negate: false };
     case "source_matches":
       return { ...base, type, file, mode: "contains", value: "" };
+    case "sql_query_result":
+      return {
+        ...base,
+        type,
+        file: queryFile,
+        schemaFile,
+        statementIndex: 1,
+        expectedSql: "",
+        ordered: false,
+        checkColumns: false,
+      };
+    case "sql_db_state":
+      return {
+        ...base,
+        type,
+        file: queryFile,
+        schemaFile,
+        checkSql: "",
+        expected: "",
+      };
   }
 }
 
@@ -102,7 +126,7 @@ export function AutoTestsEditor({ tests, onChange, fileNames, pageNames }: Props
           value=""
           onChange={(e) => {
             const type = e.target.value as AutoTestType;
-            if (type) onChange([...tests, emptyTest(type, defaultPage, defaultFile)]);
+            if (type) onChange([...tests, emptyTest(type, defaultPage, defaultFile, fileNames)]);
             e.target.value = "";
           }}
           aria-label="Dodaj test"
@@ -166,13 +190,33 @@ export function AutoTestsEditor({ tests, onChange, fileNames, pageNames }: Props
                       </select>
                     </label>
                   )}
-                  {(test.type === "file_not_empty" || test.type === "file_content" || test.type === "source_matches") && (
+                  {(test.type === "file_not_empty" ||
+                    test.type === "file_content" ||
+                    test.type === "source_matches" ||
+                    test.type === "sql_query_result" ||
+                    test.type === "sql_db_state") && (
                     <label className="text-xs text-muted">
-                      Plik
+                      {test.type === "sql_query_result" || test.type === "sql_db_state" ? "Plik z kwerendami ucznia" : "Plik"}
                       <select
                         className="input mt-1 py-1.5 text-sm"
                         value={test.file}
                         onChange={(e) => update(test.id, { file: e.target.value } as Partial<AutoTest>)}
+                      >
+                        {fileNames.map((f) => (
+                          <option key={f} value={f}>
+                            {f}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {(test.type === "sql_query_result" || test.type === "sql_db_state") && (
+                    <label className="text-xs text-muted">
+                      Plik bazy startowej
+                      <select
+                        className="input mt-1 py-1.5 text-sm"
+                        value={test.schemaFile}
+                        onChange={(e) => update(test.id, { schemaFile: e.target.value } as Partial<AutoTest>)}
                       >
                         {fileNames.map((f) => (
                           <option key={f} value={f}>
@@ -420,6 +464,80 @@ export function AutoTestsEditor({ tests, onChange, fileNames, pageNames }: Props
                         onChange={(e) => update(test.id, { lang: e.target.value } as Partial<AutoTest>)}
                       />
                     </label>
+                  )}
+                  {test.type === "sql_query_result" && (
+                    <>
+                      <label className="text-xs text-muted">
+                        Numer zapytania w pliku (puste = ostatni SELECT)
+                        <input
+                          className="input mt-1 py-1.5 font-mono text-sm"
+                          type="number"
+                          min={1}
+                          max={50}
+                          placeholder="np. 1"
+                          value={test.statementIndex ?? ""}
+                          onChange={(e) =>
+                            update(test.id, {
+                              statementIndex: e.target.value === "" ? undefined : Number(e.target.value),
+                            } as Partial<AutoTest>)
+                          }
+                        />
+                      </label>
+                      <div className="flex flex-wrap items-center gap-4 pt-4">
+                        <label className="flex items-center gap-2 text-xs text-muted">
+                          <input
+                            type="checkbox"
+                            className="h-3.5 w-3.5 accent-[#2de2c1]"
+                            checked={test.ordered ?? false}
+                            onChange={(e) => update(test.id, { ordered: e.target.checked } as Partial<AutoTest>)}
+                          />
+                          kolejność wierszy ma znaczenie (ORDER BY)
+                        </label>
+                        <label className="flex items-center gap-2 text-xs text-muted">
+                          <input
+                            type="checkbox"
+                            className="h-3.5 w-3.5 accent-[#2de2c1]"
+                            checked={test.checkColumns ?? false}
+                            onChange={(e) => update(test.id, { checkColumns: e.target.checked } as Partial<AutoTest>)}
+                          />
+                          sprawdzaj nazwy kolumn
+                        </label>
+                      </div>
+                      <label className="text-xs text-muted sm:col-span-2">
+                        Wzorcowe zapytanie SQL (uruchamiane na tej samej bazie startowej)
+                        <textarea
+                          className="input mt-1 min-h-[4.5rem] py-1.5 font-mono text-xs"
+                          placeholder="SELECT nazwa, cena FROM produkty WHERE cena < 1000 ORDER BY cena ASC"
+                          value={test.expectedSql}
+                          maxLength={4000}
+                          onChange={(e) => update(test.id, { expectedSql: e.target.value } as Partial<AutoTest>)}
+                        />
+                      </label>
+                    </>
+                  )}
+                  {test.type === "sql_db_state" && (
+                    <>
+                      <label className="text-xs text-muted sm:col-span-2">
+                        Zapytanie weryfikujące stan bazy po skrypcie ucznia
+                        <textarea
+                          className="input mt-1 min-h-[4rem] py-1.5 font-mono text-xs"
+                          placeholder="SELECT COUNT(*) FROM produkty WHERE nazwa = 'SSD SATA 512GB'"
+                          value={test.checkSql}
+                          maxLength={4000}
+                          onChange={(e) => update(test.id, { checkSql: e.target.value } as Partial<AutoTest>)}
+                        />
+                      </label>
+                      <label className="text-xs text-muted sm:col-span-2">
+                        Oczekiwana wartość pierwszej komórki wyniku
+                        <input
+                          className="input mt-1 py-1.5 font-mono text-sm"
+                          placeholder="np. 1 albo 899.1"
+                          value={test.expected}
+                          maxLength={500}
+                          onChange={(e) => update(test.id, { expected: e.target.value } as Partial<AutoTest>)}
+                        />
+                      </label>
+                    </>
                   )}
                 </div>
 

@@ -1,5 +1,5 @@
-// Typy modułu „Praktyka” (symulator części praktycznej INF.03).
-// Wersja HTML/CSS/JS — typy testów dla PHP i SQL dojdą wraz z tamtym etapem.
+// Typy modułu „Praktyka” (symulator części praktycznej INF.03 i INF.04).
+// Obsługiwane środowiska: html, react, sql (PHP dojdzie w kolejnym etapie).
 
 export type ProjectFile = { name: string; content: string };
 
@@ -8,14 +8,16 @@ export type AttemptStatus = "in_progress" | "submitted" | "auto_checked" | "revi
 export type PracticalEndedReason = "completed" | "time_up" | "tab_switch" | "teacher_ended";
 
 /**
- * Jak uruchamiamy pracę ucznia (migracja 019).
+ * Jak uruchamiamy pracę ucznia (migracje 037 i 053).
  *
  * html  — strona statyczna; testy strukturalne biegną z WYŁĄCZONYM skryptem ucznia
  * react — aplikacja montowana skryptem; bez JS-u strona jest pusta, więc testy
  *         strukturalne muszą działać po zamontowaniu. Świadome ustępstwo:
  *         integralność spada do poziomu testów interaction.
+ * sql   — zapytania SQL w przeglądarce (Web Worker + SQLite WASM z dialektem MySQL),
+ *         z warstwą adaptera gotową na ewentualny kontener MariaDB na VPS.
  */
-export const PRACTICAL_RUNTIMES = ["html", "react"] as const;
+export const PRACTICAL_RUNTIMES = ["html", "react", "sql"] as const;
 export type PracticalRuntime = (typeof PRACTICAL_RUNTIMES)[number];
 
 export const AUTO_TEST_TYPES = [
@@ -34,6 +36,8 @@ export const AUTO_TEST_TYPES = [
   "no_js_errors",
   "file_content",
   "source_matches",
+  "sql_query_result",
+  "sql_db_state",
 ] as const;
 export type AutoTestType = (typeof AUTO_TEST_TYPES)[number];
 
@@ -136,6 +140,33 @@ export type SourceMatchesTest = TestBase & {
   ignoreCase?: boolean;
 };
 
+/**
+ * Uruchamia plik SQL ucznia na świeżej bazie startowej i porównuje wynik
+ * wskazanego zapytania z wynikiem zapytania wzorcowego (`expectedSql`).
+ */
+export type SqlQueryResultTest = TestBase & {
+  type: "sql_query_result";
+  file: string;
+  schemaFile: string;
+  /** Numer zapytania w pliku ucznia (od 1); brak = ostatnie zapytanie zwracające tabelę. */
+  statementIndex?: number;
+  expectedSql: string;
+  ordered?: boolean;
+  checkColumns?: boolean;
+};
+
+/**
+ * Wykonuje plik SQL ucznia (np. INSERT / UPDATE / DELETE) na świeżej bazie,
+ * a potem sprawdza stan bazy zapytaniem `checkSql` (porównuje komórkę [0][0]).
+ */
+export type SqlDbStateTest = TestBase & {
+  type: "sql_db_state";
+  file: string;
+  schemaFile: string;
+  checkSql: string;
+  expected: string;
+};
+
 export type AutoTest =
   | FileNotEmptyTest
   | SelectorCountTest
@@ -151,7 +182,9 @@ export type AutoTest =
   | LinksValidTest
   | NoJsErrorsTest
   | FileContentTest
-  | SourceMatchesTest;
+  | SourceMatchesTest
+  | SqlQueryResultTest
+  | SqlDbStateTest;
 
 /** Typy, dla których kod ucznia musi działać (reszta jest sprawdzana z wyłączonym JS). */
 export const SCRIPT_TEST_TYPES: readonly AutoTestType[] = ["interaction", "no_js_errors"];

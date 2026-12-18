@@ -38,6 +38,17 @@ const SANDBOX_CSP = [
   "frame-ancestors 'self'",
 ].join("; ");
 
+/**
+ * Osobna, wąska CSP wyłącznie dla Web Workera z silnikiem SQL (sql.js / WASM).
+ * Dzięki temu główna aplikacja w middleware.ts NIE potrzebuje 'wasm-unsafe-eval',
+ * a sam worker może pobrać tylko lokalny plik /vendor/sql-wasm.wasm z naszego origin.
+ */
+const SQL_WORKER_CSP = [
+  "default-src 'none'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "connect-src 'self'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   outputFileTracingRoot: process.cwd(),
   // Tryb standalone pakuje serwer razem z potrzebnymi zależnościami — tego
@@ -61,6 +72,13 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: SANDBOX_CSP },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Cache-Control", value: "no-store" },
+        ],
+      },
+      {
+        source: "/vendor/sql-worker.js",
+        headers: [
+          { key: "Content-Security-Policy", value: SQL_WORKER_CSP },
+          { key: "X-Content-Type-Options", value: "nosniff" },
         ],
       },
     ];

@@ -126,7 +126,7 @@ export const config = {
      * własną politykę, bo uruchamia kod ucznia.
      */
     {
-      source: "/((?!_next/static|_next/image|monaco|sandbox.html|favicon.ico).*)",
+      source: "/((?!_next/static|_next/image|monaco|vendor|sandbox.html|favicon.ico).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

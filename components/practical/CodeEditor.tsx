@@ -76,6 +76,7 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   // znacznikach — bez koloru zostają same nazwy znaczników. Bez tego wpisu plik
   // .jsx szedłby jako „plaintext”, czyli całkiem bez podświetlania.
   jsx: "javascript",
+  sql: "sql",
   txt: "plaintext",
 };
 

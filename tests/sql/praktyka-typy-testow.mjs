@@ -46,10 +46,12 @@ const ts = readFileSync(join(here, "..", "..", "types", "practical.ts"), "utf8")
 const lista = ts.match(/AUTO_TEST_TYPES = \[([\s\S]*?)\] as const;/);
 const typy = [...(lista?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 ok("znaleziono AUTO_TEST_TYPES w types/practical.ts", typy.length >= 14, typy.join());
-// Większość typów baza sprawdza tylko po nazwie, ale source_matches (032) ma
-// własne pola — bez nich jest odrzucany i słusznie, więc dokładamy komplet.
+// Większość typów baza sprawdza tylko po nazwie, ale source_matches (037) oraz
+// sql_query_result / sql_db_state (053) mają własne pola — dokładamy komplet.
 const POLA_TYPU = {
   source_matches: { file: "index.html", mode: "contains", value: "x" },
+  sql_query_result: { file: "kwerendy.sql", schemaFile: "baza.sql", expectedSql: "SELECT 1" },
+  sql_db_state: { file: "kwerendy.sql", schemaFile: "baza.sql", checkSql: "SELECT 1", expected: "1" },
 };
 for (const t of typy) {
   const test = { id: "t1", name: "x", points: 1, type: t, ...(POLA_TYPU[t] ?? {}) };

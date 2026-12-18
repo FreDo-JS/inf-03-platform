@@ -10,6 +10,8 @@
 import { prepareReactProject } from "@/lib/practical/jsx";
 import { SANDBOX_URL, buildPreviewDocument, writeToSandbox } from "@/lib/practical/preview";
 import { RUNNER_SCRIPT } from "@/lib/practical/runnerScript";
+import { getSqlExecutor } from "@/lib/practical/sqlExecutor";
+import { runSqlAutoTest } from "@/lib/practical/sqlTests";
 import { SCRIPT_TEST_TYPES, type AutoResult, type AutoTest, type PracticalRuntime, type ProjectFile } from "@/types/practical";
 
 // Zadania reactowe potrzebują więcej czasu: dochodzi zamontowanie aplikacji.
@@ -242,6 +244,8 @@ export async function runAutoTests(
         outcome = runFileTest(files, test);
       } else if (test.type === "source_matches") {
         outcome = runSourceTest(files, test);
+      } else if (test.type === "sql_query_result" || test.type === "sql_db_state") {
+        outcome = await runSqlAutoTest(files, test, getSqlExecutor());
       } else if (prepareError !== null) {
         outcome = { passed: false, message: prepareError };
       } else {

@@ -78,6 +78,7 @@ export function IdeWorkspace({
   }, [files, activeFile]);
 
   const current = useMemo(() => files.find((f) => f.name === activeFile), [files, activeFile]);
+  const isSqlSeedFile = (name: string) => state.task.runtime === "sql" && name.toLowerCase() === "baza.sql";
 
   const updateContent = useCallback(
     (content: string) => {
@@ -172,6 +173,7 @@ export function IdeWorkspace({
             }`}
           >
             {f.name}
+            {isSqlSeedFile(f.name) && <span className="ml-1.5 text-[10px] opacity-65">(podgląd)</span>}
           </button>
         ))}
       </div>
@@ -182,7 +184,7 @@ export function IdeWorkspace({
             value={current.content}
             language={languageForFile(current.name)}
             onChange={updateContent}
-            readOnly={readOnly}
+            readOnly={readOnly || isSqlSeedFile(current.name)}
             allowPaste={state.session.allowPaste}
             onLargePaste={(len) => onLargePaste(len, current.name)}
             onSubmitShortcut={() => setRevision((r) => r + 1)}
@@ -272,7 +274,15 @@ export function IdeWorkspace({
               mobileTab === t ? "bg-accent/15 text-accent" : "text-muted"
             }`}
           >
-            {t === "sheet" ? (practice ? "Arkusz i testy" : "Arkusz") : t === "code" ? "Kod" : "Podgląd"}
+            {t === "sheet"
+              ? practice
+                ? "Arkusz i testy"
+                : "Arkusz"
+              : t === "code"
+                ? "Kod"
+                : state.task.runtime === "sql"
+                  ? "Wyniki SQL"
+                  : "Podgląd"}
           </button>
         ))}
       </div>

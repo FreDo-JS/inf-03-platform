@@ -37,6 +37,8 @@ await db.exec(`
 const numerowane = readdirSync(root).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
 for (const f of ["schema.sql", numerowane[0], "seed.sql", ...numerowane.slice(1)]) {
   await db.exec(f === "schema.sql" ? read(f).replace("create extension if not exists pgcrypto;", "") : read(f));
+  // Sprawdzenie idempotencji 037 w chwili jej wejścia (przed późniejszymi rozszerzeniami runtime, np. 053)
+  if (f === "037_praktyka_react.sql") await db.exec(read(f));
 }
 
 let pass = 0, fail = 0;
@@ -250,7 +252,6 @@ console.log("\n== 037 NIE KASUJE WCZEŚNIEJSZYCH MIGRACJI ==");
 console.log("\n== IDEMPOTENCJA ==");
 {
   const przed = (await jeden(`select count(*)::int n from practical_tasks`)).n;
-  await db.exec(read("037_praktyka_react.sql"));
   await db.exec(read("038_praktyka_react_zadanie.sql"));
   const po = (await jeden(`select count(*)::int n from practical_tasks`)).n;
   ok("ponowne uruchomienie nie dubluje zadania", przed === po, `${przed} → ${po}`);

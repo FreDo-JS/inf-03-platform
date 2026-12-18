@@ -23,8 +23,8 @@ export const PRACTICAL_LIMITS = {
   pasteLog: 200, // od tylu znaków wklejenie trafia do dziennika
 } as const;
 
-// jsx doszło z migracją 019 (zadania reactowe) — wzorzec jak w SQL-u
-const FILE_NAME_RE = /^[A-Za-z0-9_-]{1,40}\.(html|css|js|jsx|txt)$/;
+// jsx doszło z migracją 037 (React), sql z migracją 053 (SQL) — wzorzec jak w SQL-u
+const FILE_NAME_RE = /^[A-Za-z0-9_-]{1,40}\.(html|css|js|jsx|sql|txt)$/;
 // te same znaki co practical_clean_name() w SQL
 const NAME_RE = /^[\p{L}][\p{L} '-]*$/u;
 
@@ -164,6 +164,30 @@ export function validateAutoTest(test: AutoTest, fileNames: readonly string[]): 
       });
       if (!test.expect?.selector?.trim()) errors.push("Podaj selektor oczekiwanego wyniku.");
       if (test.expect?.mode === "attribute" && !test.expect.attribute?.trim()) errors.push("Podaj atrybut w oczekiwanym wyniku.");
+      break;
+    case "sql_query_result":
+      if (!test.file) errors.push("Wybierz plik z zapytaniami ucznia.");
+      else if (!fileNames.includes(test.file)) errors.push(`Plik ${test.file} nie istnieje w zadaniu.`);
+      if (!test.schemaFile) errors.push("Wybierz plik bazy startowej (np. baza.sql).");
+      else if (!fileNames.includes(test.schemaFile)) errors.push(`Plik bazy ${test.schemaFile} nie istnieje w zadaniu.`);
+      if (
+        test.statementIndex !== undefined &&
+        (!Number.isInteger(test.statementIndex) || test.statementIndex < 1 || test.statementIndex > 50)
+      ) {
+        errors.push("Numer zapytania: liczba całkowita od 1 do 50.");
+      }
+      if (!test.expectedSql?.trim()) errors.push("Podaj wzorcowe zapytanie SQL.");
+      else if (test.expectedSql.length > 4000) errors.push("Wzorcowe zapytanie SQL jest za długie (maks. 4000 znaków).");
+      break;
+    case "sql_db_state":
+      if (!test.file) errors.push("Wybierz plik z zapytaniami ucznia.");
+      else if (!fileNames.includes(test.file)) errors.push(`Plik ${test.file} nie istnieje w zadaniu.`);
+      if (!test.schemaFile) errors.push("Wybierz plik bazy startowej (np. baza.sql).");
+      else if (!fileNames.includes(test.schemaFile)) errors.push(`Plik bazy ${test.schemaFile} nie istnieje w zadaniu.`);
+      if (!test.checkSql?.trim()) errors.push("Podaj zapytanie sprawdzające stan bazy.");
+      else if (test.checkSql.length > 4000) errors.push("Zapytanie sprawdzające jest za długie (maks. 4000 znaków).");
+      if (test.expected === undefined || test.expected.trim().length === 0) errors.push("Podaj oczekiwaną wartość wyniku.");
+      else if (test.expected.length > 500) errors.push("Oczekiwana wartość jest za długa (maks. 500 znaków).");
       break;
   }
   return errors;

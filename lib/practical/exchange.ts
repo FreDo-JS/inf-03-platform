@@ -34,6 +34,7 @@ export function exportTask(task: PracticalTaskRow): string {
       default_minutes: task.default_minutes,
       allow_new_files: task.allow_new_files,
       student_can_run_tests: task.student_can_run_tests,
+      runtime: task.runtime,
       practice: task.practice,
       files: task.files,
       reference_files: task.reference_files,

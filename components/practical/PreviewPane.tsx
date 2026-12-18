@@ -9,6 +9,7 @@ import {
   writeToSandbox,
 } from "@/lib/practical/preview";
 import { prepareReactProject } from "@/lib/practical/jsx";
+import { SqlPreviewPane } from "@/components/practical/SqlPreviewPane";
 import type { PracticalRuntime, ProjectFile } from "@/types/practical";
 
 type ConsoleEntry = { id: number; level: "log" | "info" | "warn" | "error"; text: string; at: string };
@@ -29,6 +30,13 @@ const LEVEL_STYLE: Record<ConsoleEntry["level"], string> = {
 };
 
 export function PreviewPane({ files, revision, runtime = "html" }: Props) {
+  if (runtime === "sql") {
+    return <SqlPreviewPane files={files} revision={revision} />;
+  }
+  return <WebPreviewPane files={files} revision={revision} runtime={runtime} />;
+}
+
+function WebPreviewPane({ files, revision, runtime }: { files: ProjectFile[]; revision: number; runtime: "html" | "react" }) {
   const frameId = useId();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const pages = useMemo(() => previewablePages(files), [files]);

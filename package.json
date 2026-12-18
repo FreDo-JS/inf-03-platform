@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "copy:monaco": "node scripts/copy-monaco.mjs",
     "build:react": "node scripts/build-sandbox-react.mjs",
-    "vendor": "node scripts/copy-monaco.mjs && node scripts/build-sandbox-react.mjs",
+    "build:sql": "node scripts/build-sandbox-sql.mjs",
+    "vendor": "node scripts/copy-monaco.mjs && node scripts/build-sandbox-react.mjs && node scripts/build-sandbox-sql.mjs",
     "predev": "npm run vendor",
     "prebuild": "npm run vendor",
     "test:sql": "node tests/sql/run-all.mjs"
@@ -28,7 +29,8 @@
     "react-markdown": "^10.1.0",
     "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1",
-    "server-only": "^0.0.1"
+    "server-only": "^0.0.1",
+    "sql.js": "^1.17.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
@@ -36,6 +38,7 @@
     "@types/node": "^22.20.4",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/sql.js": "^1.16.1",
     "autoprefixer": "^10.6.1",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
