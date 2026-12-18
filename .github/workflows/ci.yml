@@ -36,6 +36,9 @@ jobs:
       - name: Testy bazy (migracje, RLS, funkcje)
         run: npm run test:sql
 
+      - name: Testy JS (piaskownica, silniki SQL/PHP, bezpieczeństwo)
+        run: npm run test:js
+
       # Build sprawdza to, czego nie złapią testy: czy strony się kompilują
       # i czy tryb standalone (obraz na VPS) powstaje poprawnie.
       - name: Build produkcyjny
