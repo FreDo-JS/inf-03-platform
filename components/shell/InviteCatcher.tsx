@@ -23,12 +23,14 @@ export function InviteCatcher() {
 
     const hash = window.location.hash;
     const query = new URLSearchParams(window.location.search);
-    const typ = new URLSearchParams(hash.replace(/^#/, "")).get("type") ?? query.get("type");
+    const hashParams = new URLSearchParams(hash.replace(/^#/, ""));
+    const typ = hashParams.get("type") ?? query.get("type");
 
-    const maToken = hash.includes("access_token=") || query.has("code");
-    const zLinkuMejlowego = typ === "invite" || typ === "recovery" || typ === "signup" || typ === null;
+    const dozwolonyTyp = typ === "invite" || typ === "recovery" || typ === "signup";
+    const maHashToken = hashParams.has("access_token") && hashParams.has("refresh_token") && dozwolonyTyp;
+    const maKodPkce = query.has("code") && (dozwolonyTyp || typ === null);
 
-    if (maToken && zLinkuMejlowego) {
+    if (maHashToken || maKodPkce) {
       router.replace(`${CEL}${window.location.search}${hash}`);
     }
   }, [pathname, router]);

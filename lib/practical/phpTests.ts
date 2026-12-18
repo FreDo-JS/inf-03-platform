@@ -42,16 +42,52 @@ function matchBody(
     : { ok: false, detail: `W odpowiedzi HTML nie znaleziono „${value}”.` };
 }
 
+/**
+ * Zastępuje pliki schematu (.sql) w kopii pracy ucznia ich wzorcowymi odpowiednikami
+ * z definicji zadania, aby uczeń nie mógł sfałszować testów podmianą baza.sql.
+ */
+export function enforceTaskSchemaFiles(
+  studentFiles: readonly ProjectFile[],
+  taskFiles?: readonly ProjectFile[],
+): ProjectFile[] {
+  if (!taskFiles || taskFiles.length === 0) return [...studentFiles];
+  const taskSqlMap = new Map<string, ProjectFile>();
+  for (const tf of taskFiles) {
+    if (tf.name.toLowerCase().endsWith(".sql")) {
+      taskSqlMap.set(tf.name.toLowerCase(), tf);
+    }
+  }
+  if (taskSqlMap.size === 0) return [...studentFiles];
+
+  const replaced = new Set<string>();
+  const merged = studentFiles.map((f) => {
+    const locked = taskSqlMap.get(f.name.toLowerCase());
+    if (locked) {
+      replaced.add(locked.name.toLowerCase());
+      return locked;
+    }
+    return f;
+  });
+  for (const [key, locked] of taskSqlMap) {
+    if (!replaced.has(key)) merged.push(locked);
+  }
+  return merged;
+}
+
 export async function runPhpAutoTest(
   files: readonly ProjectFile[],
   test: PhpRequestTest,
   executor: PhpExecutor,
+  taskFiles?: readonly ProjectFile[],
 ): Promise<PhpTestOutcome> {
   if (!files.some((f) => f.name === test.page)) {
     return { passed: false, message: `Brak pliku ${test.page} w pracy.` };
   }
 
-  if (test.schemaFile && !files.some((f) => f.name === test.schemaFile)) {
+  const effectiveFiles = enforceTaskSchemaFiles(files, taskFiles);
+  const schemaSource = taskFiles && taskFiles.length > 0 ? taskFiles : effectiveFiles;
+
+  if (test.schemaFile && !schemaSource.some((f) => f.name === test.schemaFile)) {
     return { passed: false, message: `Brak pliku bazy startowej ${test.schemaFile} w zadaniu.` };
   }
 
@@ -60,7 +96,7 @@ export async function runPhpAutoTest(
     : [];
 
   const res = await executor.run({
-    files,
+    files: effectiveFiles,
     entry: test.page,
     method: test.method ?? "GET",
     query: test.query,

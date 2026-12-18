@@ -2,16 +2,16 @@
 
 // Silnik testów automatycznych.
 //
-// Uruchamiany w przeglądarce NAUCZYCIELA (panel Prace), nie u ucznia — uczeń
-// mógłby podmienić wynik. Nie uruchamiamy też kodu uczniów na serwerze:
-// wykonywanie cudzego kodu po stronie serwera to niepotrzebne ryzyko.
-// Każdy test dostaje świeży iframe (sandbox bez allow-same-origin) i limit czasu.
+// Uruchamiany w przeglądarce NAUCZYCIELA (panel Prace) oraz lokalnie w trybie
+// ćwiczeń — nie wykonujemy cudzego kodu na serwerze. Każdy test DOM dostaje
+// świeży iframe (sandbox bez allow-same-origin) z prywatnym kanałem MessageChannel
+// i limitem czasu.
 
 import { prepareReactProject } from "@/lib/practical/jsx";
 import { getPhpExecutor } from "@/lib/practical/phpExecutor";
-import { runPhpAutoTest } from "@/lib/practical/phpTests";
-import { SANDBOX_URL, buildPreviewDocument, writeToSandbox } from "@/lib/practical/preview";
-import { RUNNER_SCRIPT } from "@/lib/practical/runnerScript";
+import { enforceTaskSchemaFiles, runPhpAutoTest } from "@/lib/practical/phpTests";
+import { SANDBOX_URL, buildPreviewDocument, hasRawHtmlDoctype, writeToSandbox } from "@/lib/practical/preview";
+import { buildRunnerScript } from "@/lib/practical/runnerScript";
 import { getSqlExecutor } from "@/lib/practical/sqlExecutor";
 import { runSqlAutoTest } from "@/lib/practical/sqlTests";
 import { SCRIPT_TEST_TYPES, type AutoResult, type AutoTest, type PracticalRuntime, type ProjectFile } from "@/types/practical";
@@ -22,19 +22,15 @@ const TEST_TIMEOUT_REACT_MS = 8000;
 
 type FrameResult = { passed: boolean; message: string };
 
-function newFrameId(): string {
-  const buf = new Uint32Array(2);
+function newToken(): string {
+  const buf = new Uint8Array(16);
   crypto.getRandomValues(buf);
-  return `rt-${buf[0]?.toString(36) ?? ""}${buf[1]?.toString(36) ?? ""}`;
+  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /**
- * Uruchamia jeden test w izolowanym iframe. Zawsze rozwiązuje się (błąd = 0 pkt).
- *
- * Testy strukturalne (wszystkie poza `interaction` i `no_js_errors`) wykonujemy z wyłączonym
- * JavaScriptem ucznia — wtedy nie ma jak podmienić DOM ani podszyć się pod
- * wiadomość z wynikiem. Przy `interaction` skrypt ucznia musi działać, więc
- * tam pilnujemy tylko, czy nie przyszło więcej niż jedno zgłoszenie wyniku.
+ * Uruchamia jeden test w izolowanym iframe z prywatnym kanałem MessageChannel.
+ * Zawsze rozwiązuje się (błąd = 0 pkt).
  */
 async function runInFrame(
   files: readonly ProjectFile[],
@@ -43,32 +39,31 @@ async function runInFrame(
   runtime: PracticalRuntime,
   preludeScript: string,
 ): Promise<FrameResult> {
-  const frameId = newFrameId();
-  // Przy zadaniu reactowym strona bez skryptu ucznia jest pusta (sam <div id="root">),
-  // więc testów strukturalnych nie da się uruchomić z wyłączonym JS-em. Patrz
-  // komentarz w migracji 032: dla tych zadań integralność spada do poziomu
-  // testów interaction i zostaje przy zasadzie „jeden wynik na test”.
+  const frameId = `rt-${newToken().slice(0, 12)}`;
+  const initToken = newToken();
   const scriptsDisabled = !SCRIPT_TEST_TYPES.includes(test.type) && runtime !== "react";
   const limit = runtime === "react" ? TEST_TIMEOUT_REACT_MS : TEST_TIMEOUT_MS;
+  const rawHtml = files.find((f) => f.name === page)?.content ?? "";
+  const hasRawDoctype = hasRawHtmlDoctype(rawHtml);
+
   const built = buildPreviewDocument(files, page, {
     frameId,
-    extraScript: RUNNER_SCRIPT,
+    extraScript: buildRunnerScript({ initToken, hasRawDoctype }),
     disableStudentScripts: scriptsDisabled,
     preludeScript,
   });
 
+  const channel = new MessageChannel();
   const frame = document.createElement("iframe");
   frame.setAttribute("title", `Sprawdzanie: ${test.name}`);
   frame.setAttribute("aria-hidden", "true");
-  // `viewport` pozwala sprawdzić wygląd przy innej szerokości okna (media queries, RWD)
   const viewport = "viewport" in test && typeof test.viewport === "number" ? Math.round(test.viewport) : 1024;
   frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${viewport}px;height:768px;border:0;visibility:hidden`;
-  // Kod ucznia uruchamia się w /sandbox.html — dokumencie z osobną CSP,
-  // dzięki czemu aplikacja może mieć politykę z nonce i bez 'unsafe-inline'.
   frame.src = SANDBOX_URL;
 
   return new Promise<FrameResult>((resolve) => {
     let done = false;
+    let sandboxMounted = false;
     let requested = false;
     let firstResult: FrameResult | null = null;
     let settle: number | undefined;
@@ -78,29 +73,41 @@ async function runInFrame(
       done = true;
       window.clearTimeout(timeout);
       window.clearTimeout(settle);
-      window.removeEventListener("message", onMessage);
+      window.removeEventListener("message", onWindowMessage);
+      channel.port1.onmessage = null;
+      try {
+        channel.port1.close();
+      } catch {
+        /* port zamknięty */
+      }
       frame.remove();
       resolve(result);
     };
 
-    const onMessage = (event: MessageEvent) => {
+    // Odbiór jednorazowego "sandbox-ready" z /sandbox.html (ten sam origin)
+    const onWindowMessage = (event: MessageEvent) => {
       if (event.source !== frame.contentWindow) return;
+      if (event.origin !== window.location.origin) return;
       const data: unknown = event.data;
       if (typeof data !== "object" || data === null) return;
-      const msg = data as { source?: unknown; frameId?: unknown; type?: unknown; payload?: unknown };
-      if (msg.source !== "inf03-preview") return;
+      const msg = data as { source?: unknown; type?: unknown };
+      if (msg.source !== "inf03-preview" || msg.type !== "sandbox-ready") return;
+      if (sandboxMounted) return;
+      sandboxMounted = true;
+      writeToSandbox(frame, built.html, { initToken, port: channel.port2 });
+    };
 
-      if (msg.type === "sandbox-ready") {
-        writeToSandbox(frame, built.html);
-        return;
-      }
-      if (msg.frameId !== frameId) return;
+    // Cała komunikacja testowa odbywa się WYŁĄCZNIE przez prywatny MessageChannel
+    channel.port1.onmessage = (event: MessageEvent) => {
+      const data: unknown = event.data;
+      if (typeof data !== "object" || data === null) return;
+      const msg = data as { type?: unknown; payload?: unknown };
 
-      if (msg.type === "ready") {
+      if (msg.type === "runner-ready") {
+        if (requested) return;
         requested = true;
-        frame.contentWindow?.postMessage({ source: "inf03-runner", type: "run-test", frameId, test, runtime }, "*");
+        channel.port1.postMessage({ type: "run-test", test, runtime });
       } else if (msg.type === "test-result") {
-        // wynik przed wysłaniem zlecenia może pochodzić tylko od kodu ucznia
         if (!requested) {
           finish({ passed: false, message: "Wykryto próbę podszycia się pod wynik testu — test niezaliczony." });
           return;
@@ -113,10 +120,8 @@ async function runInFrame(
         if (firstResult === null) {
           firstResult = result;
           if (scriptsDisabled) {
-            // JS ucznia nie działa, więc drugi wynik nie ma skąd przyjść
             finish(result);
           } else {
-            // krótkie okno na wykrycie drugiego (sfałszowanego) zgłoszenia
             settle = window.setTimeout(() => finish(result), 150);
           }
         } else {
@@ -133,7 +138,7 @@ async function runInFrame(
       limit,
     );
 
-    window.addEventListener("message", onMessage);
+    window.addEventListener("message", onWindowMessage);
     document.body.appendChild(frame);
   });
 }
@@ -218,13 +223,17 @@ export async function runAutoTests(
   tests: readonly AutoTest[],
   onProgress?: (p: RunProgress) => void,
   runtime: PracticalRuntime = "html",
+  taskFiles?: readonly ProjectFile[],
 ): Promise<AutoResult[]> {
   const results: AutoResult[] = [];
 
-  // JSX przepisujemy raz na całą pracę, nie w każdej ramce z osobna.
-  // Błąd składni nie przerywa sprawdzania: testy na kodzie źródłowym i na
-  // obecności plików dalej mają sens, a każdy test w ramce dostaje ten błąd
-  // jako komunikat — nauczyciel od razu widzi, dlaczego nic się nie renderuje.
+  // Izolacja między kolejnymi pracami w sprawdzaniu zbiorczym:
+  // dla zadań PHP zawsze startujemy na świeżym Web Workerze PHP-WASM.
+  const usesPhp = runtime === "php" || tests.some((t) => t.type === "php_request");
+  if (usesPhp) {
+    getPhpExecutor().reset();
+  }
+
   let runFiles: readonly ProjectFile[] = files;
   let prelude = "";
   let prepareError: string | null = null;
@@ -237,14 +246,14 @@ export async function runAutoTests(
     }
   }
 
-  // Kesz wyrenderowanych stron .php dla domyślnego GET (żeby 8 testów DOM na index.php
-  // nie uruchamiało PHP-WASM 8 razy z rzędu dla identycznego stanu wejściowego).
+  // Kesz wyrenderowanych stron .php dla domyślnego GET (zawsze z wzorcowym baza.sql z taskFiles)
+  const phpEffectiveFiles = enforceTaskSchemaFiles(files, taskFiles);
   const phpRenderCache = new Map<string, { ok: boolean; html: string; error?: string }>();
   const renderPhpPage = async (page: string): Promise<{ ok: boolean; html: string; error?: string }> => {
     const cached = phpRenderCache.get(page);
     if (cached) return cached;
     const res = await getPhpExecutor().run({
-      files,
+      files: phpEffectiveFiles,
       entry: page,
       method: "GET",
       resetDb: true,
@@ -267,9 +276,9 @@ export async function runAutoTests(
       } else if (test.type === "source_matches") {
         outcome = runSourceTest(files, test);
       } else if (test.type === "sql_query_result" || test.type === "sql_db_state") {
-        outcome = await runSqlAutoTest(files, test, getSqlExecutor());
+        outcome = await runSqlAutoTest(files, test, getSqlExecutor(), taskFiles);
       } else if (test.type === "php_request") {
-        outcome = await runPhpAutoTest(files, test, getPhpExecutor());
+        outcome = await runPhpAutoTest(files, test, getPhpExecutor(), taskFiles);
       } else if (prepareError !== null) {
         outcome = { passed: false, message: prepareError };
       } else {

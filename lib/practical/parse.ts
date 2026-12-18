@@ -103,7 +103,9 @@ export function parseJoin(v: unknown): JoinOutcome | null {
   if (!isRecord(v)) return null;
   if (v.ok === false) {
     const r = v.reason;
-    return r === "bad_pin" || r === "rate_limited" || r === "name_taken" ? { ok: false, reason: r } : null;
+    return r === "bad_pin" || r === "rate_limited" || r === "name_taken" || r === "session_ended"
+      ? { ok: false, reason: r }
+      : null;
   }
   const state = parseAttemptState(v.state);
   if (v.ok !== true || typeof v.attempt_token !== "string" || !state) return null;

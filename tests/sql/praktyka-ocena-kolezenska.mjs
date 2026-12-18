@@ -103,8 +103,16 @@ const celina = await dolacz(s.pin, "Celina");
 
   await q(`select practical_save($1, '[{"name":"index.html","content":"<h1>Bartek</h1><p>x</p>"}]'::jsonb)`, [bartek]);
   await oddaj(bartek);
+  ok("w trakcie trwającej sesji (active) ocena koleżeńska nadal czeka i nie ujawnia cudzych plików (057)",
+    (await stan(ania)).status === "waiting" && (await stan(bartek)).status === "waiting");
+
+  await oddaj(celina);
+  await jakoNauczyciel();
+  await q(`select practical_finish_session($1::uuid)`, [s.id]);
+  await jakoUczen();
+
   const sa = await stan(ania);
-  ok("po oddaniu przez drugą osobę czekający dostaje jej pracę", sa.status === "assigned"
+  ok("po zakończeniu sesji czekający dostaje cudzą pracę", sa.status === "assigned"
     && sa.files[0].content.includes("Bartek"), JSON.stringify(sa).slice(0, 200));
   ok("kod pracy ma postać P-XXXX", /^P-[0-9A-F]{4}$/.test(sa.code), sa.code);
   const sb = await stan(bartek);
@@ -122,8 +130,7 @@ const celina = await dolacz(s.pin, "Celina");
     && sa.checklist[0].points === undefined && sa.checklist[0].description === "czytelny układ",
     JSON.stringify(sa.checklist));
 
-  // Celina oddaje ostatnia: wolnych prac nie ma i nikt nie pisze → druga opinia
-  await oddaj(celina);
+  // Celina po zakończeniu sesji: wolnych prac nie ma → druga opinia
   const sc = await stan(celina);
   ok("ostatnia osoba nie czeka w nieskończoność — dostaje pracę do drugiej opinii", sc.status === "assigned"
     && !sc.files[0].content.includes("Celina"));
@@ -188,7 +195,10 @@ console.log("\n== CZEKANIE I ZAKOŃCZENIE SESJI ==");
   const solo = await dolacz(s3.pin, "Samotny");
   await jakoUczen();
   await oddaj(solo);
-  ok("jedyny uczeń w sesji: nothing", (await stan(solo)).status === "nothing");
+  await jakoNauczyciel();
+  await q(`select practical_finish_session($1::uuid)`, [s3.id]);
+  await jakoUczen();
+  ok("jedyny uczeń w sesji po jej zakończeniu: nothing", (await stan(solo)).status === "nothing");
 }
 
 console.log("\n== UPRAWNIENIA ==");

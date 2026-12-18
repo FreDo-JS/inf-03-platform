@@ -10,6 +10,8 @@ type Props = {
   files: ProjectFile[];
   /** wersja plików — zmiana oznacza „jest co odświeżyć” */
   revision: number;
+  /** wzorcowe pliki zadania — baza startowa (baza.sql) jest brana wyłącznie stąd */
+  taskFiles?: ProjectFile[];
 };
 
 const isSchemaFileName = (name: string) => {
@@ -24,11 +26,11 @@ function formatCell(v: string | number | null): string {
   return String(v);
 }
 
-export function SqlPreviewPane({ files, revision }: Props) {
-  const schemaFile = useMemo(
-    () => files.find((f) => isSchemaFileName(f.name) && f.name.toLowerCase().endsWith(".sql")) ?? null,
-    [files],
-  );
+export function SqlPreviewPane({ files, revision, taskFiles }: Props) {
+  const schemaFile = useMemo(() => {
+    const source = taskFiles && taskFiles.length > 0 ? taskFiles : files;
+    return source.find((f) => isSchemaFileName(f.name) && f.name.toLowerCase().endsWith(".sql")) ?? null;
+  }, [files, taskFiles]);
 
   const queryFiles = useMemo(() => {
     const candidates = files.filter((f) => isSqlLike(f.name) && f.name !== schemaFile?.name);
@@ -57,9 +59,10 @@ export function SqlPreviewPane({ files, revision }: Props) {
     [files, selectedFile],
   );
 
-  // Ładujemy podgląd schematu bazy startowej od razu, żeby uczeń widział tabele i kolumny
+  // Ładujemy podgląd schematu bazy startowej od razu wyłącznie z zaufanych plików zadania
+  // (w podglądzie pracy bez taskFiles użytkownik uruchamia zapytanie świadomie przyciskiem).
   useEffect(() => {
-    if (!schemaSql.trim()) {
+    if (!schemaSql.trim() || !taskFiles || taskFiles.length === 0) {
       setInitialSchema([]);
       setSchemaLoadError(null);
       return;
@@ -75,7 +78,7 @@ export function SqlPreviewPane({ files, revision }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [schemaSql]);
+  }, [schemaSql, taskFiles]);
 
   const run = useCallback(async () => {
     if (running) return;

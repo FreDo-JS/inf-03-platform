@@ -10,46 +10,82 @@
 /*
  * Gospodarz piaskownicy dla kodu ucznia.
  *
- * Po co osobny plik: aplikacja ma ścisłą CSP z nonce (bez 'unsafe-inline'),
- * a praca ucznia musi wykonywać własne skrypty inline. Dokument tworzony przez
- * srcdoc dziedziczy politykę dokumentu, który go utworzył — dlatego tworzymy go
- * tutaj: ten plik serwowany jest z osobną, celowo luźną CSP (next.config.ts),
- * więc kod ucznia dostaje politykę stąd, a nie z aplikacji.
+ * Układ: aplikacja → (ta strona, ten sam origin, osobna CSP) → wewnętrzna ramka
+ * z atrybutem sandbox="allow-scripts allow-forms" bez allow-same-origin (origin null).
  *
- * Układ: aplikacja → (ta strona, zwykła ramka) → wewnętrzna ramka z atrybutem
- * sandbox bez allow-same-origin, w której działa kod ucznia. Kod ucznia ma
- * origin null i nie dosięgnie ani aplikacji, ani tej strony. Jedyny kanał to
- * postMessage — my wyłącznie przekazujemy wiadomości, nigdy ich nie wykonujemy.
+ * Bezpieczeństwo kanału:
+ * - wiadomości od aplikacji przyjmujemy WYŁĄCZNIE z window.location.origin;
+ * - do rodzica wysyłamy WYŁĄCZNIE na window.location.origin (nigdy "*");
+ * - wewnętrzna ramka nie może podszyć się pod "sandbox-ready" ani "test-result";
+ * - komunikacja testów automatycznych przechodzi przez prywatny MessageChannel
+ *   przekazany jednorazowo do skryptu sprawdzającego z dopasowaniem tokenu startowego.
  */
 (function () {
   "use strict";
   var inner = null;
+  var pendingPort = null;
+  var pendingInitToken = null;
+  var appOrigin = window.location.origin;
 
   function relayToParent(data) {
-    try { parent.postMessage(data, "*"); } catch (e) { /* rodzic zniknął */ }
+    try { parent.postMessage(data, appOrigin); } catch (e) { /* rodzic zniknął */ }
   }
 
   window.addEventListener("message", function (event) {
     var data = event.data;
     if (!data || typeof data !== "object") return;
 
-    // wiadomości od aplikacji
-    if (event.source === parent) {
+    // wiadomości od aplikacji — weryfikujemy źródło i origin
+    if (event.source === parent && event.origin === appOrigin) {
       if (data.source === "inf03-host" && data.type === "sandbox-write" && typeof data.html === "string") {
+        if (pendingPort) {
+          try { pendingPort.close(); } catch (e) {}
+          pendingPort = null;
+        }
+        pendingInitToken = typeof data.initToken === "string" ? data.initToken : null;
+        pendingPort = event.ports && event.ports[0] ? event.ports[0] : null;
+
         if (inner) inner.remove();
         inner = document.createElement("iframe");
         inner.setAttribute("sandbox", "allow-scripts allow-forms");
         inner.setAttribute("title", "Praca ucznia");
         inner.srcdoc = data.html;
         document.body.appendChild(inner);
-      } else if (data.source === "inf03-runner" && inner && inner.contentWindow) {
-        inner.contentWindow.postMessage(data, "*");
       }
       return;
     }
 
-    // wiadomości od kodu ucznia — przekazujemy dalej bez zmian
+    // wiadomości z wewnętrznej ramki (origin null)
     if (inner && event.source === inner.contentWindow) {
+      // Jednorazowe przekazanie prywatnego portu MessageChannel do skryptu sprawdzającego
+      if (data.source === "inf03-runner-boot") {
+        if (
+          pendingPort &&
+          pendingInitToken &&
+          typeof data.token === "string" &&
+          data.token === pendingInitToken
+        ) {
+          var portToSend = pendingPort;
+          var tokenToSend = pendingInitToken;
+          pendingPort = null;
+          pendingInitToken = null;
+          try {
+            inner.contentWindow.postMessage(
+              { source: "inf03-runner-bind", token: tokenToSend },
+              "*",
+              [portToSend]
+            );
+          } catch (e) {
+            try { portToSend.close(); } catch (e2) {}
+          }
+        }
+        return;
+      }
+
+      // Blokujemy podszywanie się pod sandbox-ready i test-result na wspólnym kanale
+      if (data.type === "sandbox-ready" || data.type === "test-result") return;
+      if (data.source !== "inf03-preview") return;
+
       relayToParent(data);
     }
   });

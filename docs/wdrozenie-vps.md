@@ -105,7 +105,7 @@ limit nie zadziałał, nagłówek nie jest nadpisywany i PIN da się zgadywać b
 
 Certbot sam dopisze bloki `ssl_*` i założy odnawianie w systemd.
 
-### 1.5 Zapora
+### 1.5 Zapora i bindowanie portów Dockera
 
 ```bash
 sudo ufw allow OpenSSH
@@ -113,7 +113,25 @@ sudo ufw allow 'Nginx Full'
 sudo ufw enable
 ```
 
-Nic więcej. **Port 5432 ma zostać zamknięty** — do bazy wchodzisz tunelem SSH.
+> **UWAGA (Docker omija UFW!):** Docker dopisuje własne reguły w `iptables` PRZED łańcuchem `ufw-user-input`. Samo `ufw enable` **nie zablokuje** portów opublikowanych jako `8000:8000` czy `5432:5432` — będą widoczne z całego internetu. Gdyby ktoś wszedł bezpośrednio na Kong `:8000`, ominie nadpisywanie nagłówków IP w nginx i obejdzie limit prób PIN-u.
+>
+> Dlatego **każdy** kontener (`app` już tak ma w `deploy/docker-compose.yml`, a dla `supabase/docker` dodaj `docker-compose.override.yml`) musi bindować porty wyłącznie na `127.0.0.1`:
+>
+> ```yaml
+> # /opt/supabase/docker-compose.override.yml
+> services:
+>   kong:
+>     ports: !override
+>       - "127.0.0.1:8000:8000"
+>   studio:
+>     ports: !override
+>       - "127.0.0.1:3001:3000"
+>   db:
+>     ports: !override
+>       - "127.0.0.1:5432:5432"
+> ```
+>
+> Po uruchomieniu sprawdź z zewnątrz (np. `ss -tulpn` na VPS), że na `0.0.0.0` / `::` słuchają **wyłącznie** `sshd` (22) oraz `nginx` (80, 443). **Port 5432 i 8000 mają słuchać tylko na `127.0.0.1`** — do bazy i Studia wchodzisz tunelem SSH.
 
 ### 1.6 Sprawdzenie
 

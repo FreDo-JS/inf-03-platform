@@ -14,6 +14,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { loadPHPRuntime, PHP } from "@php-wasm/universal";
 import { build as esbuild } from "esbuild";
+import initSqlJs from "sql.js";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -224,10 +225,11 @@ const zadanie = await jeden(
 console.log("\n== SILNIK PHP 8.3 WASM + NAKŁADKA MYSQLI ==");
 {
   const php = await createNodePhpInstance();
+  const sqlJs = await initSqlJs();
   const executor = {
     backend: "browser-wasm",
     async run(req) {
-      return executePhpRequest(php, req);
+      return executePhpRequest(php, req, sqlJs);
     },
     reset() {},
   };

@@ -42,15 +42,31 @@ export function SetPasswordForm() {
       const refreshToken = hash.get("refresh_token");
       const code = query.get("code");
 
-      if (accessToken !== null && refreshToken !== null) {
-        await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-      } else if (code !== null) {
-        await supabase.auth.exchangeCodeForSession(code);
+      // Natychmiast usuwamy token/kod z paska adresu, zanim ruszy żądanie sieciowe
+      if (accessToken !== null || refreshToken !== null || code !== null) {
+        window.history.replaceState(null, "", window.location.pathname);
       }
 
-      // token zostawiony w adresie trafiłby do historii przeglądarki
-      if (accessToken !== null || code !== null) {
-        window.history.replaceState(null, "", window.location.pathname);
+      if (accessToken !== null || refreshToken !== null) {
+        if (accessToken === null || refreshToken === null) {
+          setStan("brak-linku");
+          return;
+        }
+        const { error: sessionErr } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+        if (sessionErr) {
+          // Błędny/wygasły link nigdy nie powinien otwierać formularza dla już zalogowanego konta
+          setStan("brak-linku");
+          return;
+        }
+      } else if (code !== null) {
+        const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
+        if (exchangeErr) {
+          setStan("brak-linku");
+          return;
+        }
       }
 
       const { data } = await supabase.auth.getUser();

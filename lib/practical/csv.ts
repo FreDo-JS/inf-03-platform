@@ -5,7 +5,8 @@
  */
 export function csvCell(value: string | number | null | undefined): string {
   const raw = value === null || value === undefined ? "" : String(value);
-  const guarded = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  // Zabezpieczamy przed formułami także po wiodących spacjach, tabulatorach i znakach nowej linii
+  const guarded = /^[\s\r\n]*[=+\-@]|^[\t\r\n]/.test(raw) ? `'${raw}` : raw;
   return `"${guarded.replace(/"/g, '""')}"`;
 }
 

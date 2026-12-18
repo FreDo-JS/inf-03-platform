@@ -16,11 +16,15 @@ export async function runSqlAutoTest(
   files: readonly ProjectFile[],
   test: SqlAutoTest,
   executor: SqlExecutor,
+  taskFiles?: readonly ProjectFile[],
 ): Promise<SqlTestOutcome> {
   const studentFile = files.find((f) => f.name === test.file);
   if (!studentFile) return { passed: false, message: `Brak pliku ${test.file} w pracy.` };
 
-  const schemaFile = files.find((f) => f.name === test.schemaFile);
+  // Zawsze bierzemy plik bazy startowej (np. baza.sql) z definicji zadania,
+  // jeśli została przekazana — uniemożliwia to uczniowi podmianę danych pod test.
+  const schemaSource = taskFiles && taskFiles.length > 0 ? taskFiles : files;
+  const schemaFile = schemaSource.find((f) => f.name === test.schemaFile);
   if (!schemaFile) return { passed: false, message: `Brak pliku bazy startowej ${test.schemaFile} w zadaniu.` };
 
   if (test.type === "sql_query_result") {

@@ -32,11 +32,25 @@ copyFileSync(wasmSrc, wasmDest);
 writeFileSync(
   entry,
   `import { loadPHPRuntime, PHP } from "@php-wasm/universal";
+import initSqlJs, { type SqlJsStatic } from "sql.js";
 import * as phpLoader from "../../node_modules/@php-wasm/web-8-3/asyncify/php_8_3.js";
 import { executePhpRequest, preparePhpRuntime } from "../../lib/practical/phpEngine";
 import type { PhpRunRequest } from "../../lib/practical/executor";
 
 let phpPromise: Promise<PHP> | null = null;
+let sqlPromise: Promise<SqlJsStatic> | null = null;
+
+function loadSql(): Promise<SqlJsStatic> {
+  if (!sqlPromise) {
+    sqlPromise = initSqlJs({
+      locateFile: () => "/vendor/sql-wasm.wasm",
+    }).catch((err) => {
+      sqlPromise = null;
+      throw err;
+    });
+  }
+  return sqlPromise;
+}
 
 function loadPhp(): Promise<PHP> {
   if (!phpPromise) {
@@ -50,7 +64,10 @@ function loadPhp(): Promise<PHP> {
       const php = new PHP(runtimeId);
       await preparePhpRuntime(php);
       return php;
-    })();
+    })().catch((err) => {
+      phpPromise = null;
+      throw err;
+    });
   }
   return phpPromise;
 }
@@ -65,7 +82,7 @@ self.addEventListener("message", async (event: MessageEvent<WorkerInbound>) => {
 
   if (msg.type === "init") {
     try {
-      await loadPhp();
+      await Promise.all([loadPhp(), loadSql()]);
       self.postMessage({ type: "ready" });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Nieznany błąd inicjalizacji PHP-WASM";
@@ -76,8 +93,8 @@ self.addEventListener("message", async (event: MessageEvent<WorkerInbound>) => {
 
   if (msg.type === "run" && typeof msg.id === "number" && msg.req) {
     try {
-      const php = await loadPhp();
-      const result = await executePhpRequest(php, msg.req);
+      const [php, sqlJs] = await Promise.all([loadPhp(), loadSql()]);
+      const result = await executePhpRequest(php, msg.req, sqlJs);
       self.postMessage({ type: "result", id: msg.id, ok: true, result });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Nieznany błąd silnika PHP";

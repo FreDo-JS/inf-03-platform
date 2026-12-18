@@ -77,12 +77,13 @@ export function PracticeWorkspace({ task }: { task: PracticeTask }) {
       task.tests,
       (p) => setProgress(p.current ? `${p.done + 1}/${p.total}: ${p.current}` : null),
       task.runtime,
+      task.files,
     );
     setResults(out);
     setProgress(null);
     setRunning(false);
     setRunId((n) => n + 1);
-  }, [files, running, task.tests, task.runtime]);
+  }, [files, running, task.tests, task.runtime, task.files]);
 
   const reset = useCallback(async () => {
     if (

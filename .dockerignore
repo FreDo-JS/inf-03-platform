@@ -5,10 +5,11 @@ node_modules
 .github
 .vercel
 
-# sekrety — nigdy do obrazu
+# sekrety i konfiguracja VPS — nigdy do obrazu
 .env
-.env.local
-.env.*.local
+.env.*
+**/.env*
+deploy
 
 # kopiowane przez prebuild, nie z repozytorium
 public/monaco

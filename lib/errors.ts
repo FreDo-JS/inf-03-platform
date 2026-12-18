@@ -19,6 +19,11 @@ const BY_MESSAGE: Record<string, string> = {
   // test diagnostyczny (048)
   invalid_class: "Wybierz swoją klasę z listy.",
   rate_limited: "Za dużo podejść w krótkim czasie. Odczekaj minutę i spróbuj ponownie.",
+  // utwardzenie praktyki (057)
+  locked_file_modified: "Plik bazy startowej (baza.sql) jest tylko do odczytu i nie można go zmienić.",
+  tab_switch_limit: "Przekroczono limit zmian kart — praca została zablokowana.",
+  session_not_active: "Sesja nie jest aktywna.",
+  already_submitted: "Praca została już oddana.",
 };
 
 export function friendlyError(err: MaybeError, fallback = "Coś poszło nie tak. Spróbuj ponownie."): string {

@@ -153,6 +153,7 @@ console.log("\n== 3. UCZEŃ I ZALOGOWANY NIE-NAUCZYCIEL ==");
       (select count(*) from subjects) p, (select count(*) from tests) t`))[0].c > 0 &&
     (await wiersze(`select count(*)::int n from subjects`))[0].n >= 9);
 
+  const [{ id: sampleTestId }] = await wiersze(`select id from tests limit 1`);
   // wstawianie
   const WSTAWIENIA = [
     ["categories", `insert into categories(id, position, title, qualification) values ('atak-1', 900, 'x', 'inf03')`],
@@ -166,7 +167,7 @@ console.log("\n== 3. UCZEŃ I ZALOGOWANY NIE-NAUCZYCIEL ==");
     ["teacher_subjects", `insert into teacher_subjects(teacher_id, subject_id) select (select id from plan_teachers limit 1), 'p-bhp'`],
     ["admins", `insert into admins(user_id) values ('${ZWYKLY}')`],
     ["admin_invites", `insert into admin_invites(email) values ('ja@internet.pl')`],
-    ["test_keys", `insert into test_keys(test_id, answers, pin) select id, '[]', '123456' from tests limit 1`],
+    ["test_keys", `insert into test_keys(test_id, answers, pin) values ('${sampleTestId}', '[]', '123456')`],
   ];
   for (const [t, sql] of WSTAWIENIA) {
     for (const kto of ["anon", "zwykly"]) {
@@ -256,10 +257,15 @@ console.log("\n== 5. TABELA tests: CO WIDZI UCZEŃ ==");
   await jako("anon");
   let pytania = true;
   try { await db.query("select questions from tests"); } catch { pytania = false; }
-  ok("treść pytań niedostępna bez PIN-u", !pytania);
+  ok("treść pytań niedostępna bez PIN-u (anon)", !pytania);
   let autor = true;
   try { await db.query("select created_by from tests"); } catch { autor = false; }
   ok("identyfikator autora testu niedostępny dla ucznia", !autor);
+  // Zalogowane konto spoza admins nie może odczytać pytań testów bez PIN-u (migracja 057)
+  await jako("authenticated", ZWYKLY);
+  const zwyklyTesty = await ile(`select 1 from tests`);
+  ok("zalogowany nie-admin nie odczyta tabeli tests (w tym questions)", zwyklyTesty === 0, String(zwyklyTesty));
+  await jako("anon");
   const jawne = await ile(`select 1 from teachers`);
   ok("uczeń widzi z nauczycieli tylko widok (id + nazwa wyświetlana)", jawne >= 0);
   await jakoWlasciciel();
@@ -271,16 +277,23 @@ console.log("\n== 5. TABELA tests: CO WIDZI UCZEŃ ==");
 console.log("\n== 6. PLIKI WDROŻENIOWE I NAGŁÓWKI ==");
 {
   const nginx = plik("deploy", "nginx", "tebby.conf");
-  // bez komentarzy — opis w komentarzu też wspomina $proxy_add_x_forwarded_for
-  const blokApi = nginx.slice(nginx.indexOf("server_name api."))
+  const idxApi = nginx.indexOf("server_name api.");
+  const blokApp = nginx.slice(0, idxApi)
+    .split(/\r?\n/).filter((l) => !l.trim().startsWith("#")).join("\n");
+  const blokApi = nginx.slice(idxApi)
     .split(/\r?\n/).filter((l) => !l.trim().startsWith("#")).join("\n");
   ok("nginx (api) nadpisuje CF-Connecting-IP adresem połączenia (audyt H4)",
     /proxy_set_header\s+CF-Connecting-IP\s+\$remote_addr;/i.test(blokApi));
   ok("nginx (api) nadpisuje X-Forwarded-For adresem połączenia, nie dokleja",
     /proxy_set_header\s+X-Forwarded-For\s+\$remote_addr;/i.test(blokApi) && !/proxy_add_x_forwarded_for/.test(blokApi));
   ok("nginx (api) nadpisuje X-Real-IP adresem połączenia", /proxy_set_header\s+X-Real-IP\s+\$remote_addr;/i.test(blokApi));
-  ok("nginx nie dokłada własnych nagłówków bezpieczeństwa (nadpisałyby CSP z nonce)",
-    !/add_header\s+(Content-Security-Policy|X-Frame-Options|Strict-Transport)/i.test(nginx));
+  ok("nginx (app) nie dokłada własnych nagłówków bezpieczeństwa (nadpisałyby CSP z nonce)",
+    !/add_header\s+(Content-Security-Policy|X-Frame-Options|Strict-Transport)/i.test(blokApp));
+  ok("nginx (api) wysyła HSTS i nosniff oraz ma limit_req i rozdzielony timeout /realtime/",
+    /add_header\s+Strict-Transport-Security/i.test(blokApi) &&
+    /add_header\s+X-Content-Type-Options\s+"nosniff"/i.test(blokApi) &&
+    /limit_req\s+zone=tebby_api/i.test(blokApi) &&
+    /location\s+\/realtime\//i.test(blokApi));
 
   const kopia = plik("deploy", "kopia-zapasowa.sh");
   ok("skrypt kopii ustawia umask 077 (hasze haseł i klucze testów nie dla wszystkich)", /^umask 077$/m.test(kopia));

@@ -20,14 +20,20 @@ import {
 } from "@/lib/practical/sqlDialect";
 
 const MAX_ROWS_PER_RESULT = 2000;
+const MAX_CELL_CHARS = 10_000;
+const MAX_CELLS_PER_RESULT = 40_000;
 const MAX_STATEMENTS = 60;
 const SAMPLE_ROWS_LIMIT = 5;
 
 function toCell(v: SqlValue): SqlCell {
   if (v === null || v === undefined) return null;
-  if (typeof v === "number" || typeof v === "string") return v;
+  if (typeof v === "number") return v;
+  if (typeof v === "string") {
+    return v.length > MAX_CELL_CHARS ? `${v.slice(0, MAX_CELL_CHARS)}…` : v;
+  }
   if (v instanceof Uint8Array) return `[BLOB ${v.byteLength} B]`;
-  return String(v);
+  const s = String(v);
+  return s.length > MAX_CELL_CHARS ? `${s.slice(0, MAX_CELL_CHARS)}…` : s;
 }
 
 function formatSqlError(err: unknown): string {
@@ -51,9 +57,16 @@ function runSingleStatement(
   db: Database,
   rawSql: string,
   index: number,
+  allowPrivileged = false,
 ): SqlStatementOutcome | null {
   const translated = translateMysqlStatement(rawSql);
   if (translated.kind === "skip") return null;
+  if (translated.kind === "blocked") {
+    if (!allowPrivileged) {
+      return { index, sql: rawSql, ok: false, error: translated.error };
+    }
+    return { index, sql: rawSql, ok: false, error: translated.error };
+  }
   if (translated.kind === "simulated") {
     return { index, sql: rawSql, ok: true, note: translated.note };
   }
@@ -64,13 +77,16 @@ function runSingleStatement(
       const columns = stmt.getColumnNames();
       if (columns.length > 0) {
         const rows: SqlCell[][] = [];
+        let totalCells = 0;
         let truncated = false;
         while (stmt.step()) {
-          if (rows.length >= MAX_ROWS_PER_RESULT) {
+          if (rows.length >= MAX_ROWS_PER_RESULT || totalCells >= MAX_CELLS_PER_RESULT) {
             truncated = true;
             break;
           }
-          rows.push(stmt.get().map(toCell));
+          const row = stmt.get().map(toCell);
+          totalCells += row.length;
+          rows.push(row);
         }
         const table: SqlQueryTable = { columns, rows };
         return {
@@ -78,7 +94,7 @@ function runSingleStatement(
           sql: rawSql,
           ok: true,
           table,
-          ...(truncated ? { note: `Wynik ograniczono do ${MAX_ROWS_PER_RESULT} wierszy.` } : {}),
+          ...(truncated ? { note: `Wynik ograniczono do ${rows.length} wierszy.` } : {}),
         };
       }
       // Instrukcja bez kolumn wynikowych (INSERT / UPDATE / DELETE / DDL)
@@ -221,6 +237,119 @@ export function executeSqlRequest(SQL: SqlJsStatic, req: SqlRunRequest): SqlRunR
       ...(verify ? { verify } : {}),
       backend: "browser-wasm",
       durationMs: Date.now() - started,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Tworzy świeżą bazę SQLite w buforze binarnym na podstawie zrzutu MySQL/MariaDB (baza.sql).
+ * Używane przez silnik PHP, aby inicjalizacja bazy odbywała się w pełni poza kodem PHP ucznia.
+ */
+export function createSqliteBufferFromSchema(
+  SQL: SqlJsStatic,
+  schemaSql: string,
+): { ok: true; bytes: Uint8Array } | { ok: false; error: string } {
+  const db = new SQL.Database();
+  try {
+    registerMysqlFunctions(db);
+    if (schemaSql.trim().length > 0) {
+      const stmts = splitSqlStatements(schemaSql);
+      for (const [idx, raw] of stmts.entries()) {
+        const translated = translateMysqlStatement(raw);
+        if (translated.kind === "blocked") {
+          return { ok: false, error: `Błąd w bazie startowej (zapytanie #${idx + 1}): ${translated.error}` };
+        }
+        if (translated.kind !== "sql") continue;
+        try {
+          db.run(translated.sql);
+        } catch (err) {
+          return {
+            ok: false,
+            error: `Błąd w pliku bazy (zapytanie #${idx + 1}): ${formatSqlError(err)}`,
+          };
+        }
+      }
+    }
+    return { ok: true, bytes: db.export() };
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Odczytuje schemat oraz wykonuje zapytanie weryfikujące `verifySql` bezpośrednio
+ * na surowym pliku SQLite z poziomu JS (sql.js) — poza środowiskiem PHP,
+ * dzięki czemu kod PHP ucznia nie może sfałszować wyniku weryfikacji bazy.
+ */
+export function inspectSqliteBuffer(
+  SQL: SqlJsStatic,
+  dbBytes: Uint8Array | null,
+  options: { inspectSchema?: boolean; verifySql?: string },
+): { schema?: SqlSchemaTable[]; verify?: SqlStatementOutcome } {
+  const wantSchema = options.inspectSchema === true;
+  const verifyOriginal = options.verifySql?.trim() ?? "";
+
+  if (!dbBytes || dbBytes.byteLength === 0) {
+    return {
+      ...(wantSchema ? { schema: [] } : {}),
+      ...(verifyOriginal.length > 0
+        ? {
+            verify: {
+              index: 1,
+              sql: verifyOriginal,
+              ok: false,
+              error: "Baza danych nie została utworzona.",
+            },
+          }
+        : {}),
+    };
+  }
+
+  let db: Database;
+  try {
+    db = new SQL.Database(dbBytes);
+  } catch (err) {
+    return {
+      ...(wantSchema ? { schema: [] } : {}),
+      ...(verifyOriginal.length > 0
+        ? {
+            verify: {
+              index: 1,
+              sql: verifyOriginal,
+              ok: false,
+              error: `Uszkodzony plik bazy SQLite: ${formatSqlError(err)}`,
+            },
+          }
+        : {}),
+    };
+  }
+
+  try {
+    registerMysqlFunctions(db);
+    let schema: SqlSchemaTable[] | undefined;
+    let verify: SqlStatementOutcome | undefined;
+
+    if (wantSchema) {
+      schema = inspectSchema(db);
+    }
+    if (verifyOriginal.length > 0) {
+      const stmts = splitSqlStatements(verifyOriginal);
+      const lastRaw = stmts[stmts.length - 1] ?? verifyOriginal;
+      const out = runSingleStatement(db, lastRaw, 1);
+      verify =
+        out ?? {
+          index: 1,
+          sql: verifyOriginal,
+          ok: false,
+          error: "Zapytanie weryfikujące nie zwróciło wyniku.",
+        };
+    }
+
+    return {
+      ...(schema !== undefined ? { schema } : {}),
+      ...(verify !== undefined ? { verify } : {}),
     };
   } finally {
     db.close();

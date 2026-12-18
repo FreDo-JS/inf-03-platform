@@ -131,7 +131,14 @@ export function TaskEditor({ task, onSaved, onCancel, onOpenAsStudent }: Props) 
     }
     setError(null);
     setCheckResults(null);
-    const results = await runAutoTests(draft.reference_files, draft.auto_tests, setChecking, draft.runtime);
+    const hasTaskSql = draft.files.some((f) => f.name.toLowerCase().endsWith(".sql"));
+    const results = await runAutoTests(
+      draft.reference_files,
+      draft.auto_tests,
+      setChecking,
+      draft.runtime,
+      hasTaskSql ? draft.files : undefined,
+    );
     setChecking(null);
     setCheckResults(results);
   };

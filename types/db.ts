@@ -442,6 +442,7 @@ export type Database = {
         Args: { p_test: string; p_name: string; p_class: string; p_answers: Json; p_duration_sec?: number };
         Returns: Json;
       };
+      is_admin: { Args: Record<string, never>; Returns: boolean };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

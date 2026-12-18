@@ -275,9 +275,11 @@ export function PracticalStudent() {
       setJoinError(
         parsed.reason === "bad_pin"
           ? "Nie ma sesji z takim PIN-em. Zapytaj nauczyciela."
-          : parsed.reason === "name_taken"
-            ? "Ktoś w tej sesji ma już takie imię — dopisz pierwszą literę nazwiska."
-            : "Zbyt wiele prób. Odczekaj minutę.",
+          : parsed.reason === "session_ended"
+            ? "Czas tej sesji już minął — nie można dołączyć."
+            : parsed.reason === "name_taken"
+              ? "Ktoś w tej sesji ma już takie imię — dopisz pierwszą literę nazwiska."
+              : "Zbyt wiele prób. Odczekaj minutę.",
       );
       return;
     }

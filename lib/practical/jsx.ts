@@ -77,12 +77,12 @@ function loadTransformer(): Promise<Transformer> {
 const isScript = (name: string) => name.endsWith(".js") || name.endsWith(".jsx");
 
 /**
- * `</script` w kodzie ucznia zamknęłoby znacznik, do którego ten kod wklejamy.
- * W poprawnym JS-ie ten ciąg występuje tylko w napisach, komentarzach
- * i wyrażeniach regularnych — tam ukośnik z backslashem nic nie zmienia.
+ * `</script` oraz `<!--` w kodzie ucznia mogłyby przerwać znacznik <script>,
+ * do którego kod wklejamy. W poprawnym JS-ie te ciągi występują tylko w napisach,
+ * komentarzach i wyrażeniach regularnych — ukośnik z backslashem nic tam nie zmienia.
  */
-function bezZamkniecia(code: string): string {
-  return code.replace(/<\/(script)/gi, "<\\/$1");
+export function escapeInlineJs(code: string): string {
+  return code.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
 }
 
 export type PreparedProject = {
@@ -97,19 +97,19 @@ export type PreparedProject = {
 /**
  * Buduje rejestr modułów: każdy plik ze skryptem staje się funkcją
  * `(require, module, exports)`, a plik widziany przez `<script src>`
- * tylko uruchamia wejście.
+ * tylko uruchamia wejście. Używamy Object.create(null), aby uniknąć kolizji
+ * z właściwościami Object.prototype (np. constructor, toString).
  */
-function budujRejestr(moduly: { name: string; code: string }[]): string {
+export function budujRejestr(moduly: { name: string; code: string }[]): string {
   const defs = moduly
-    .map((m) => `${JSON.stringify(m.name)}: function (require, module, exports) {\n${m.code}\n}`)
-    .join(",\n");
+    .map((m) => `  defs[${JSON.stringify(m.name)}] = function (require, module, exports) {\n${escapeInlineJs(m.code)}\n  };`)
+    .join("\n");
 
   return `(function () {
   "use strict";
-  var defs = {
+  var defs = Object.create(null);
 ${defs}
-  };
-  var cache = {};
+  var cache = Object.create(null);
   function base(id) {
     var s = String(id).split("?")[0].split("#")[0];
     var parts = s.split("/");
@@ -165,7 +165,7 @@ export async function prepareReactProject(files: readonly ProjectFile[]): Promis
   const moduly: { name: string; code: string }[] = [];
   for (const f of skrypty) {
     try {
-      moduly.push({ name: f.name, code: bezZamkniecia(transform(f.content, f.name)) });
+      moduly.push({ name: f.name, code: escapeInlineJs(transform(f.content, f.name)) });
     } catch (e) {
       // Komunikat sucrase zawiera numer linii — zostawiamy go, bo to jedyna
       // informacja, z której nauczyciel odczyta, gdzie uczeń ma błąd.

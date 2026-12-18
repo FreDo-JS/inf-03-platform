@@ -7,7 +7,8 @@
 // mysqli_prepare / bind_param / execute, mysqli_real_escape_string, mysqli_close
 // oraz styl obiektowy `new mysqli(...)`) działa 1:1 bez zmian w składni.
 
-export const PHP_DB_PATH = "/tebby/db.sqlite";
+export const PHP_DATA_DIR = "/tebby/data";
+export const PHP_DB_PATH = `${PHP_DATA_DIR}/db.sqlite`;
 export const PHP_SESSIONS_DIR = "/tebby/sessions";
 export const PHP_WORKSPACE_DIR = "/workspace";
 
@@ -130,7 +131,7 @@ function _tebby_register_mysql_functions(SQLite3 $db): void {
     $db->createFunction('LPAD', function ($s, $len, $pad) {
         if ($s === null || $len === null || $pad === null) return null;
         $str = (string)$s;
-        $target = max(0, (int)$len);
+        $target = min(10000, max(0, (int)$len));
         $p = (string)$pad;
         if ($p === '') return mb_substr($str, 0, $target, 'UTF-8');
         while (mb_strlen($str, 'UTF-8') < $target) $str = $p . $str;
@@ -139,7 +140,7 @@ function _tebby_register_mysql_functions(SQLite3 $db): void {
     $db->createFunction('RPAD', function ($s, $len, $pad) {
         if ($s === null || $len === null || $pad === null) return null;
         $str = (string)$s;
-        $target = max(0, (int)$len);
+        $target = min(10000, max(0, (int)$len));
         $p = (string)$pad;
         if ($p === '') return mb_substr($str, 0, $target, 'UTF-8');
         while (mb_strlen($str, 'UTF-8') < $target) $str .= $p;
@@ -152,15 +153,20 @@ function _tebby_register_mysql_functions(SQLite3 $db): void {
     });
     $db->createFunction('REGEXP', function ($pattern, $value) {
         if ($pattern === null || $value === null) return 0;
+        $pat = (string)$pattern;
+        $val = (string)$value;
+        if (strlen($pat) > 200 || strlen($val) > 10000) return 0;
+        if (preg_match('/\([^)]*[+*][^)]*\)[+*{]/', $pat) || preg_match('/\([^)]*\|[^)]*\)[+*{]/', $pat)) return 0;
         $delim = '/';
-        $escaped = str_replace($delim, '\\' . $delim, (string)$pattern);
-        return @preg_match($delim . $escaped . $delim . 'iu', (string)$value) === 1 ? 1 : 0;
+        $escaped = str_replace($delim, '\\' . $delim, $pat);
+        return @preg_match($delim . $escaped . $delim . 'iu', $val) === 1 ? 1 : 0;
     }, 2);
 }
 
 /**
  * Zamienia ucieczki backslashowe MySQL (\', \", \\, \n, \r, \t) w literałach
  * stringowych na składnię SQLite ('' wewnątrz pojedynczych cudzysłowów).
+ * Szanuje komentarze SQL (--, #, /* ... *\/).
  */
 function _tebby_convert_string_escapes(string $sql): string {
     $out = '';
@@ -171,6 +177,31 @@ function _tebby_convert_string_escapes(string $sql): string {
     for ($i = 0; $i < $len; $i++) {
         $ch = $sql[$i];
         $next = $i + 1 < $len ? $sql[$i + 1] : '';
+        if (!$inSingle && !$inDouble && !$inBacktick) {
+            // komentarze liniowe -- oraz #
+            if (($ch === '-' && $next === '-') || $ch === '#') {
+                while ($i < $len && $sql[$i] !== "\n") {
+                    $out .= $sql[$i];
+                    $i++;
+                }
+                if ($i < $len) $out .= $sql[$i];
+                continue;
+            }
+            // komentarz blokowy /* ... */
+            if ($ch === '/' && $next === '*') {
+                $out .= '/*';
+                $i += 2;
+                while ($i < $len && !($sql[$i] === '*' && ($i + 1 < $len && $sql[$i + 1] === '/'))) {
+                    $out .= $sql[$i];
+                    $i++;
+                }
+                if ($i + 1 < $len) {
+                    $out .= '*/';
+                    $i++;
+                }
+                continue;
+            }
+        }
         if ($inSingle) {
             if ($ch === '\\' && $next !== '') {
                 if ($next === "'") $out .= "''";
@@ -221,14 +252,65 @@ function _tebby_convert_string_escapes(string $sql): string {
 }
 
 /**
+ * Sprawdza, czy zapytanie zawiera więcej niż jedną instrukcję oddzieloną średnikiem
+ * (poza napisami i komentarzami). Realny MySQL w mysqli_query odrzuca wielozapytania.
+ */
+function _tebby_has_multiple_statements(string $sql): bool {
+    $len = strlen($sql);
+    $quote = '';
+    for ($i = 0; $i < $len; $i++) {
+        $ch = $sql[$i];
+        $next = $i + 1 < $len ? $sql[$i + 1] : '';
+        if ($quote !== '') {
+            if ($ch === '\\' && $quote !== chr(96) && $next !== '') {
+                $i++;
+                continue;
+            }
+            if ($ch === $quote) {
+                if ($next === $quote) {
+                    $i++;
+                    continue;
+                }
+                $quote = '';
+            }
+            continue;
+        }
+        if (($ch === '-' && $next === '-') || $ch === '#') {
+            while ($i < $len && $sql[$i] !== "\n") $i++;
+            continue;
+        }
+        if ($ch === '/' && $next === '*') {
+            $i += 2;
+            while ($i < $len && !($sql[$i] === '*' && ($i + 1 < $len && $sql[$i + 1] === '/'))) $i++;
+            $i++;
+            continue;
+        }
+        if ($ch === "'" || $ch === '"' || $ch === chr(96)) {
+            $quote = $ch;
+            continue;
+        }
+        if ($ch === ';') {
+            $rest = trim(substr($sql, $i + 1));
+            if ($rest !== '') return true;
+        }
+    }
+    return false;
+}
+
+/**
  * Lekki translator zapytań MySQL/MariaDB wykonywanych przez mysqli_query na SQLite.
- * Zwraca ['noop' => true] dla instrukcji administracyjnych/sesyjnych (SET NAMES, USE itp.).
+ * Zwraca ['noop' => true] dla instrukcji administracyjnych/sesyjnych (SET NAMES, USE itp.),
+ * albo ['blocked' => string] dla zablokowanych dyrektyw SQLite (PRAGMA/ATTACH/DETACH/VACUUM).
  */
 function _tebby_translate_mysql(string $rawSql): array {
     $sql = trim($rawSql);
     $sql = rtrim($sql, "; \t\n\r\0\x0B");
     if ($sql === '') {
         return ['noop' => true, 'sql' => ''];
+    }
+
+    if (preg_match('/^(?:PRAGMA|ATTACH|DETACH|VACUUM|LOAD_EXTENSION)\b/i', $sql, $bm)) {
+        return ['noop' => false, 'blocked' => 'Polecenie ' . strtoupper($bm[0]) . ' jest zablokowane w piaskownicy SQL.', 'sql' => ''];
     }
 
     // Instrukcje sesyjne i administracyjne bez odpowiednika w SQLite
@@ -645,12 +727,21 @@ if (!class_exists('mysqli')) {
             $rowsNum = [];
             $rowsAssoc = [];
             $limit = 2000;
+            $maxCellChars = 50000;
             $count = 0;
             while (($row = $res->fetchArray(SQLITE3_NUM)) !== false) {
-                $rowsNum[] = $row;
+                $cleanRow = [];
+                foreach ($row as $cell) {
+                    if (is_string($cell) && strlen($cell) > $maxCellChars) {
+                        $cleanRow[] = substr($cell, 0, $maxCellChars);
+                    } else {
+                        $cleanRow[] = $cell;
+                    }
+                }
+                $rowsNum[] = $cleanRow;
                 $assoc = [];
                 foreach ($columns as $i => $colName) {
-                    $assoc[$colName] = $row[$i] ?? null;
+                    $assoc[$colName] = $cleanRow[$i] ?? null;
                 }
                 $rowsAssoc[] = $assoc;
                 $count++;
@@ -671,7 +762,16 @@ if (!class_exists('mysqli')) {
             if ($db === null) return false;
             $this->clearError();
 
+            if (_tebby_has_multiple_statements($query)) {
+                $this->setError(1064, 'Błąd składni: mysqli_query() wykonuje tylko jedno zapytanie naraz (użyj mysqli_multi_query).');
+                return false;
+            }
+
             $translated = _tebby_translate_mysql($query);
+            if (!empty($translated['blocked'])) {
+                $this->setError(1044, (string)$translated['blocked']);
+                return false;
+            }
             if ($translated['noop']) {
                 $this->affected_rows = 0;
                 $this->field_count = 0;
@@ -688,11 +788,20 @@ if (!class_exists('mysqli')) {
                 return $this->buildResult($res);
             }
 
-            $ok = @$db->exec($sql);
-            if ($ok === false) {
+            // Używamy prepare+execute zamiast exec(), aby SQLite nigdy nie wykonał ukrytych wielozapytań.
+            $stmt = @$db->prepare($sql);
+            if ($stmt === false) {
                 $this->setError($db->lastErrorCode() ?: 1064, $db->lastErrorMsg());
                 return false;
             }
+            $res = @$stmt->execute();
+            if ($res === false) {
+                $stmt->close();
+                $this->setError($db->lastErrorCode() ?: 1064, $db->lastErrorMsg());
+                return false;
+            }
+            $res->finalize();
+            $stmt->close();
             $this->field_count = 0;
             $this->affected_rows = $db->changes();
             if (preg_match('/^INSERT\b/i', $sql)) {
@@ -707,7 +816,16 @@ if (!class_exists('mysqli')) {
             if ($db === null) return false;
             $this->clearError();
 
+            if (_tebby_has_multiple_statements($rawSql)) {
+                $this->setError(1064, 'Błąd składni: zapytanie przygotowane obsługuje tylko jedną instrukcję SQL.');
+                return false;
+            }
+
             $translated = _tebby_translate_mysql($rawSql);
+            if (!empty($translated['blocked'])) {
+                $this->setError(1044, (string)$translated['blocked']);
+                return false;
+            }
             if ($translated['noop']) {
                 $this->affected_rows = 0;
                 return true;
@@ -1054,160 +1172,4 @@ if (!function_exists('mysqli_close')) {
 }
 
 }
-`;
-
-/**
- * Pomocniczy skrypt PHP inicjalizujący /tebby/db.sqlite z listy zapytań
- * przetłumaczonych wcześniej przez lib/practical/sqlDialect.ts (JSON w /tebby/schema_init.json).
- */
-export const PHP_INIT_DB_SCRIPT = String.raw`<?php
-header('Content-Type: application/json; charset=UTF-8');
-$path = '${PHP_DB_PATH}';
-if (file_exists($path)) {
-    @unlink($path);
-}
-$raw = @file_get_contents('/tebby/schema_init.json');
-$stmts = is_string($raw) ? json_decode($raw, true) : [];
-if (!is_array($stmts)) $stmts = [];
-
-try {
-    $db = new SQLite3($path, SQLITE3_OPEN_READWRITE | SQLITE3_OPEN_CREATE);
-    @$db->exec('PRAGMA foreign_keys = OFF');
-    _tebby_register_mysql_functions($db);
-    $db->exec('BEGIN TRANSACTION');
-    foreach ($stmts as $i => $sql) {
-        if (!is_string($sql) || trim($sql) === '') continue;
-        $ok = @$db->exec($sql);
-        if ($ok === false) {
-            $err = $db->lastErrorMsg();
-            $db->exec('ROLLBACK');
-            $db->close();
-            echo json_encode(['ok' => false, 'error' => 'Błąd w pliku bazy (zapytanie #' . ($i + 1) . '): ' . $err]);
-            exit;
-        }
-    }
-    $db->exec('COMMIT');
-    $db->close();
-    echo json_encode(['ok' => true]);
-} catch (Throwable $e) {
-    echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
-}
-`;
-
-/**
- * Pomocniczy skrypt PHP zwracający:
- * - aktualny schemat i przykładowe wiersze tabel (/tebby/db.sqlite),
- * - wynik opcjonalnego zapytania weryfikującego (verifySql).
- * Czyta żądanie z /tebby/inspect_req.json.
- */
-export const PHP_INSPECT_DB_SCRIPT = String.raw`<?php
-header('Content-Type: application/json; charset=UTF-8');
-$reqRaw = @file_get_contents('/tebby/inspect_req.json');
-$req = is_string($reqRaw) ? json_decode($reqRaw, true) : [];
-if (!is_array($req)) $req = [];
-
-$wantSchema = !empty($req['inspectSchema']);
-$verifySql = isset($req['verifySql']) && is_string($req['verifySql']) ? trim($req['verifySql']) : '';
-$verifyOriginal = isset($req['verifyOriginal']) && is_string($req['verifyOriginal']) ? $req['verifyOriginal'] : $verifySql;
-
-$out = ['schema' => null, 'verify' => null];
-
-if (!file_exists('${PHP_DB_PATH}')) {
-    if ($wantSchema) $out['schema'] = [];
-    if ($verifySql !== '') {
-        $out['verify'] = ['index' => 1, 'sql' => $verifyOriginal, 'ok' => false, 'error' => 'Baza danych nie została utworzona.'];
-    }
-    echo json_encode($out);
-    exit;
-}
-
-try {
-    $db = new SQLite3('${PHP_DB_PATH}', SQLITE3_OPEN_READONLY);
-    _tebby_register_mysql_functions($db);
-
-    if ($wantSchema) {
-        $tables = [];
-        $tRes = @$db->query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
-        if ($tRes !== false) {
-            while (($tRow = $tRes->fetchArray(SQLITE3_NUM)) !== false) {
-                $name = (string)$tRow[0];
-                $quoted = '"' . str_replace('"', '""', $name) . '"';
-                $cols = [];
-                $cRes = @$db->query("PRAGMA table_info($quoted)");
-                if ($cRes !== false) {
-                    while (($cRow = $cRes->fetchArray(SQLITE3_NUM)) !== false) {
-                        $cols[] = [
-                            'name' => (string)$cRow[1],
-                            'type' => strtoupper((string)($cRow[2] ?: 'TEXT')),
-                            'notNull' => ((int)$cRow[3]) === 1,
-                            'pk' => ((int)$cRow[5]) > 0,
-                        ];
-                    }
-                    $cRes->finalize();
-                }
-                $rowCount = (int)($db->querySingle("SELECT COUNT(*) FROM $quoted") ?? 0);
-                $sampleRows = [];
-                $sRes = @$db->query("SELECT * FROM $quoted LIMIT 5");
-                if ($sRes !== false) {
-                    while (($sRow = $sRes->fetchArray(SQLITE3_NUM)) !== false) {
-                        $norm = [];
-                        foreach ($sRow as $cell) {
-                            $norm[] = ($cell === null || is_int($cell) || is_float($cell)) ? $cell : (string)$cell;
-                        }
-                        $sampleRows[] = $norm;
-                    }
-                    $sRes->finalize();
-                }
-                $tables[] = [
-                    'name' => $name,
-                    'columns' => $cols,
-                    'rowCount' => $rowCount,
-                    'sampleRows' => $sampleRows,
-                ];
-            }
-            $tRes->finalize();
-        }
-        $out['schema'] = $tables;
-    }
-
-    if ($verifySql !== '') {
-        $vRes = @$db->query($verifySql);
-        if ($vRes === false) {
-            $out['verify'] = [
-                'index' => 1,
-                'sql' => $verifyOriginal,
-                'ok' => false,
-                'error' => $db->lastErrorMsg(),
-            ];
-        } else {
-            $numCols = $vRes->numColumns();
-            $columns = [];
-            for ($i = 0; $i < $numCols; $i++) $columns[] = (string)$vRes->columnName($i);
-            $rows = [];
-            while (($r = $vRes->fetchArray(SQLITE3_NUM)) !== false) {
-                $norm = [];
-                foreach ($r as $cell) {
-                    $norm[] = ($cell === null || is_int($cell) || is_float($cell)) ? $cell : (string)$cell;
-                }
-                $rows[] = $norm;
-                if (count($rows) >= 200) break;
-            }
-            $vRes->finalize();
-            $out['verify'] = [
-                'index' => 1,
-                'sql' => $verifyOriginal,
-                'ok' => true,
-                'table' => ['columns' => $columns, 'rows' => $rows],
-            ];
-        }
-    }
-
-    $db->close();
-} catch (Throwable $e) {
-    if ($verifySql !== '' && $out['verify'] === null) {
-        $out['verify'] = ['index' => 1, 'sql' => $verifyOriginal, 'ok' => false, 'error' => $e->getMessage()];
-    }
-}
-
-echo json_encode($out);
 `;

@@ -126,6 +126,7 @@ export function PracticalWorksTab() {
         task.auto_tests,
         (p) => setProgress({ ...p, student: attempt.student_name }),
         task.runtime,
+        task.files,
       );
       const supabase = getBrowserSupabase();
       const { error: dbError } = await supabase

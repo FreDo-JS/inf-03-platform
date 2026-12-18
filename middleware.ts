@@ -107,7 +107,20 @@ export async function middleware(request: NextRequest) {
     to.search = "";
     return withCsp(NextResponse.redirect(to));
   }
-  if (user && isLogin) {
+
+  let hasAdminAccess = false;
+  if (user) {
+    const { data: adminFlag } = await supabase.rpc("is_admin");
+    hasAdminAccess = adminFlag === true;
+  }
+
+  if (user && !hasAdminAccess && !isLogin) {
+    const to = request.nextUrl.clone();
+    to.pathname = "/admin/login";
+    to.search = "";
+    return withCsp(NextResponse.redirect(to));
+  }
+  if (user && hasAdminAccess && isLogin) {
     const to = request.nextUrl.clone();
     to.pathname = "/admin";
     to.search = "";
@@ -124,13 +137,8 @@ export const config = {
      * Wszystkie ścieżki poza zasobami statycznymi. Pliki z /public (w tym
      * /sandbox.html i Monaco) obsługuje next.config.ts — sandbox musi mieć
      * własną politykę, bo uruchamia kod ucznia.
+     * Nie pomijamy żądań prefetch: one też muszą dostawać CSP i no-store.
      */
-    {
-      source: "/((?!_next/static|_next/image|monaco|vendor|sandbox.html|favicon.ico).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
-    },
+    "/((?!_next/static|_next/image|monaco/|vendor/|sandbox\\.html$|favicon\\.ico$).*)",
   ],
 };

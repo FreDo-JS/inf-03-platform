@@ -9,6 +9,7 @@ import type { SqlCell, SqlQueryTable } from "@/lib/practical/executor";
 export type TranslatedStatement =
   | { kind: "skip" }
   | { kind: "simulated"; note: string }
+  | { kind: "blocked"; error: string }
   | { kind: "sql"; sql: string };
 
 /**
@@ -87,21 +88,57 @@ export function splitSqlStatements(source: string): string[] {
 
 /**
  * Zamienia ucieczki MySQL wewnątrz literałów `'...'` (np. `\'` → `''`, `\\` → `\`)
- * na składnię standardowego SQL / SQLite. Nie rusza niczego poza napisami.
+ * na składnię standardowego SQL / SQLite. Nie rusza komentarzy ani identyfikatorów.
  */
 export function fixMysqlStringEscapes(sql: string): string {
   let out = "";
   let i = 0;
   const n = sql.length;
-  let inSingle = false;
+  let quote: "'" | '"' | "`" | null = null;
 
   while (i < n) {
     const ch = sql[i] ?? "";
     const next = sql[i + 1] ?? "";
 
-    if (!inSingle) {
+    if (quote === null) {
+      // komentarz liniowy -- lub #
+      if ((ch === "-" && next === "-") || ch === "#") {
+        while (i < n && sql[i] !== "\n") {
+          out += sql[i];
+          i += 1;
+        }
+        continue;
+      }
+      // komentarz blokowy /* ... */
+      if (ch === "/" && next === "*") {
+        out += "/*";
+        i += 2;
+        while (i < n && !(sql[i] === "*" && sql[i + 1] === "/")) {
+          out += sql[i];
+          i += 1;
+        }
+        if (i + 1 < n) {
+          out += "*/";
+          i += 2;
+        }
+        continue;
+      }
       out += ch;
-      if (ch === "'") inSingle = true;
+      if (ch === "'" || ch === '"' || ch === "`") quote = ch;
+      i += 1;
+      continue;
+    }
+
+    if (quote !== "'") {
+      out += ch;
+      if (ch === quote) {
+        if (next === quote) {
+          out += next;
+          i += 2;
+          continue;
+        }
+        quote = null;
+      }
       i += 1;
       continue;
     }
@@ -123,7 +160,7 @@ export function fixMysqlStringEscapes(sql: string): string {
         i += 2;
         continue;
       }
-      inSingle = false;
+      quote = null;
       out += "'";
       i += 1;
       continue;
@@ -264,43 +301,74 @@ const SKIP_PATTERNS: readonly RegExp[] = [
   /^UNLOCK\s+TABLES\b/i,
 ];
 
-const ADMIN_SIMULATED_PATTERNS: readonly { re: RegExp; label: string }[] = [
-  { re: /^CREATE\s+USER\s+\S+/i, label: "CREATE USER" },
-  { re: /^ALTER\s+USER\s+\S+/i, label: "ALTER USER" },
-  { re: /^DROP\s+USER\s+\S+/i, label: "DROP USER" },
-  { re: /^GRANT\s+.+\s+ON\s+.+\s+TO\s+\S+/i, label: "GRANT" },
-  { re: /^REVOKE\s+.+\s+ON\s+.+\s+FROM\s+\S+/i, label: "REVOKE" },
-  { re: /^SET\s+PASSWORD\s+/i, label: "SET PASSWORD" },
-  { re: /^FLUSH\s+PRIVILEGES\b/i, label: "FLUSH PRIVILEGES" },
-];
+const BLOCKED_DIRECTIVE_RE = /^(?:PRAGMA|ATTACH|DETACH|VACUUM|LOAD_EXTENSION)\b/i;
+
+function matchAdminSimulated(fixed: string): string | null {
+  if (/^CREATE\s+USER\s+\S+/i.test(fixed)) return "CREATE USER";
+  if (/^ALTER\s+USER\s+\S+/i.test(fixed)) return "ALTER USER";
+  if (/^DROP\s+USER\s+\S+/i.test(fixed)) return "DROP USER";
+  if (/^SET\s+PASSWORD\s+/i.test(fixed)) return "SET PASSWORD";
+  if (/^FLUSH\s+PRIVILEGES\b/i.test(fixed)) return "FLUSH PRIVILEGES";
+
+  // Liniowe (bez ryzyka ReDoS) dopasowanie GRANT ... ON ... TO ... i REVOKE ... ON ... FROM ...
+  const norm = fixed.replace(/\s+/g, " ").toUpperCase();
+  if (norm.startsWith("GRANT ")) {
+    const onIdx = norm.indexOf(" ON ", 6);
+    const toIdx = onIdx !== -1 ? norm.indexOf(" TO ", onIdx + 4) : -1;
+    if (onIdx > 6 && toIdx > onIdx + 4 && norm.slice(toIdx + 4).trim().length > 0) {
+      return "GRANT";
+    }
+  }
+  if (norm.startsWith("REVOKE ")) {
+    const onIdx = norm.indexOf(" ON ", 7);
+    const fromIdx = onIdx !== -1 ? norm.indexOf(" FROM ", onIdx + 4) : -1;
+    if (onIdx > 7 && fromIdx > onIdx + 4 && norm.slice(fromIdx + 6).trim().length > 0) {
+      return "REVOKE";
+    }
+  }
+  return null;
+}
+
+function isPhpMyAdminAlterTable(fixed: string): boolean {
+  if (!/^ALTER\s+TABLE\s+/i.test(fixed)) return false;
+  // Nazwa tabeli jako pierwszy token po ALTER TABLE, bez zachłannego `.+` (brak ReDoS)
+  const rest = fixed.replace(/^ALTER\s+TABLE\s+(?:`[^`]+`|"[^"]+"|[A-Za-z_][A-Za-z0-9_.]*)\s+/i, "");
+  if (rest === fixed) return false;
+  return /^(?:ADD\s+(?:PRIMARY\s+KEY|UNIQUE\s+KEY|KEY|INDEX|CONSTRAINT)|MODIFY\s+|CHANGE\s+|AUTO_INCREMENT\s*=)/i.test(
+    rest,
+  );
+}
 
 /**
  * Tłumaczy pojedynczą instrukcję MySQL/MariaDB na SQLite (lub oznacza jako
- * dyrektywę do pominięcia / symulowane polecenie administracyjne).
+ * dyrektywę do pominięcia / symulowane polecenie administracyjne / zablokowane).
  */
 export function translateMysqlStatement(raw: string): TranslatedStatement {
   const fixed = fixMysqlStringEscapes(raw.trim());
   if (!fixed) return { kind: "skip" };
 
+  if (BLOCKED_DIRECTIVE_RE.test(fixed)) {
+    const keyword = fixed.split(/\s+/)[0]?.toUpperCase() ?? "SQLite";
+    return {
+      kind: "blocked",
+      error: `Polecenie ${keyword} jest zablokowane w piaskownicy SQL.`,
+    };
+  }
+
   if (SKIP_PATTERNS.some((re) => re.test(fixed))) {
     return { kind: "skip" };
   }
 
-  for (const item of ADMIN_SIMULATED_PATTERNS) {
-    if (item.re.test(fixed)) {
-      return {
-        kind: "simulated",
-        note: `Polecenie ${item.label} (MySQL/MariaDB) zweryfikowane składniowo i zasymulowane w przeglądarce.`,
-      };
-    }
+  const simulatedLabel = matchAdminSimulated(fixed);
+  if (simulatedLabel) {
+    return {
+      kind: "simulated",
+      note: `Polecenie ${simulatedLabel} (MySQL/MariaDB) zweryfikowane składniowo i zasymulowane w przeglądarce.`,
+    };
   }
 
   // Zrzuty phpMyAdmin często dodają indeksy i AUTO_INCREMENT przez ALTER TABLE na końcu pliku.
-  if (
-    /^ALTER\s+TABLE\s+.+\s+(?:ADD\s+(?:PRIMARY\s+KEY|UNIQUE\s+KEY|KEY|INDEX|CONSTRAINT)|MODIFY\s+|CHANGE\s+|AUTO_INCREMENT\s*=)/i.test(
-      fixed,
-    )
-  ) {
+  if (isPhpMyAdminAlterTable(fixed)) {
     return { kind: "skip" };
   }
 
@@ -446,11 +514,16 @@ export function registerMysqlFunctions(db: SqlJsDatabaseLike): void {
     return Math.round((utcA - utcB) / 86_400_000);
   });
 
-  // REGEXP (w SQLite operator `a REGEXP b` wywołuje funkcję `regexp(pattern, value)`)
+  // REGEXP (w SQLite operator `a REGEXP b` wywołuje funkcję `regexp(pattern, value)`).
+  // Ograniczamy długość wzorca/tekstu i odrzucamy oczywiste zagnieżdżone kwantyfikatory (ReDoS).
   fn("REGEXP", (pattern, value) => {
     if (pattern == null || value == null) return 0;
+    const pat = String(pattern);
+    const val = String(value);
+    if (pat.length > 200 || val.length > 10_000) return 0;
+    if (/\([^)]*[+*][^)]*\)[+*{]/.test(pat) || /\([^)]*\|[^)]*\)[+*{]/.test(pat)) return 0;
     try {
-      return new RegExp(String(pattern), "i").test(String(value)) ? 1 : 0;
+      return new RegExp(pat, "i").test(val) ? 1 : 0;
     } catch {
       return 0;
     }

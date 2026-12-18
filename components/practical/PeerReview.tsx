@@ -85,9 +85,9 @@ export function PeerReview({ token, studentName, onRelease }: Props) {
         <Hourglass size={36} className="mx-auto text-accent" aria-hidden />
         <h1 className="mt-4 text-2xl font-bold">Praca oddana — teraz ocenisz kolegę</h1>
         <p className="mt-2 text-muted">
-          {studentName}, czekamy, aż ktoś jeszcze odda pracę. Dostaniesz ją do sprawdzenia bez imienia autora.
+          {studentName}, czekamy na zakończenie sesji przez nauczyciela. Wtedy dostaniesz cudzą pracę do sprawdzenia bez imienia autora.
         </p>
-        {state.status === "waiting" && (
+        {state.status === "waiting" && state.stillWriting > 0 && (
           <p className="mt-4 inline-flex items-center gap-2 text-sm text-muted">
             <Users size={14} aria-hidden /> jeszcze pisze: <span className="font-mono text-accent">{state.stillWriting}</span>
           </p>

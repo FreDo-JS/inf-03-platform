@@ -15,7 +15,8 @@
     "vendor": "node scripts/copy-monaco.mjs && node scripts/build-sandbox-react.mjs && node scripts/build-sandbox-sql.mjs && node scripts/build-sandbox-php.mjs",
     "predev": "npm run vendor",
     "prebuild": "npm run vendor",
-    "test:sql": "node tests/sql/run-all.mjs"
+    "test:sql": "node tests/sql/run-all.mjs",
+    "test:js": "node --test tests/js/*.test.mjs"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
@@ -52,6 +53,6 @@
   },
   "overrides": {
     "postcss": "^8.5.28",
-    "dompurify": "^3.4.13"
+    "dompurify": "^3.4.19"
   }
 }

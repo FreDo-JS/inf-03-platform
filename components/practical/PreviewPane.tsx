@@ -21,6 +21,8 @@ type Props = {
   revision: number;
   /** react = JSX trzeba przepisać i doładować Reacta przed uruchomieniem */
   runtime?: PracticalRuntime;
+  /** wzorcowe pliki startowe zadania (dla SQL/PHP blokują podmianę baza.sql) */
+  taskFiles?: ProjectFile[];
 };
 
 const LEVEL_STYLE: Record<ConsoleEntry["level"], string> = {
@@ -30,12 +32,12 @@ const LEVEL_STYLE: Record<ConsoleEntry["level"], string> = {
   error: "text-danger",
 };
 
-export function PreviewPane({ files, revision, runtime = "html" }: Props) {
+export function PreviewPane({ files, revision, runtime = "html", taskFiles }: Props) {
   if (runtime === "sql") {
-    return <SqlPreviewPane files={files} revision={revision} />;
+    return <SqlPreviewPane files={files} revision={revision} taskFiles={taskFiles} />;
   }
   if (runtime === "php") {
-    return <PhpPreviewPane files={files} revision={revision} />;
+    return <PhpPreviewPane files={files} revision={revision} taskFiles={taskFiles} />;
   }
   return <WebPreviewPane files={files} revision={revision} runtime={runtime} />;
 }

@@ -240,4 +240,4 @@ await ok("publikacja tests ma listę kolumn (nie całą tabelę)",
 
 console.log(`\n${pass} ok, ${fail} uwag`);
 if (findings.length) console.log("Do poprawy:\n- " + findings.join("\n- "));
-process.exit(0);
+process.exit(fail ? 1 : 0);

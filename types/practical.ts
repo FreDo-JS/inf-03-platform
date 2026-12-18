@@ -330,7 +330,7 @@ export type AttemptState = {
   task: PracticalTaskPublic;
 };
 
-export type JoinFailure = "bad_pin" | "rate_limited" | "name_taken";
+export type JoinFailure = "bad_pin" | "rate_limited" | "name_taken" | "session_ended";
 
 /** Pozycja listy w ocenianiu koleżeńskim (migracja 046): kryterium ręczne albo test (sama nazwa). */
 export type PeerCheckItem = { id: string; kind: "criterion" | "test"; name: string; description: string };

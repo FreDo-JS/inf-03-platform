@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { PhpHttpMethod, SqlCell, SqlSchemaTable } from "@/lib/practical/executor";
 import { getPhpExecutor } from "@/lib/practical/phpExecutor";
+import { enforceTaskSchemaFiles } from "@/lib/practical/phpTests";
 import {
   SANDBOX_URL,
   buildPreviewDocument,
@@ -18,7 +19,29 @@ type ConsoleEntry = { id: number; level: "log" | "info" | "warn" | "error"; text
 type Props = {
   files: ProjectFile[];
   revision: number;
+  /** wzorcowe pliki zadania — chronią baza.sql przed podmianą przez ucznia */
+  taskFiles?: ProjectFile[];
 };
+
+const MAX_FORM_FIELDS = 200;
+const MAX_FORM_TOTAL_CHARS = 50_000;
+const FORM_THROTTLE_MS = 150;
+
+function sanitizeFormFields(raw: unknown): Array<[string, string]> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<[string, string]> = [];
+  let totalChars = 0;
+  for (const item of raw) {
+    if (out.length >= MAX_FORM_FIELDS) break;
+    if (!Array.isArray(item) || item.length !== 2) continue;
+    const [k, v] = item;
+    if (typeof k !== "string" || typeof v !== "string") continue;
+    if (totalChars + k.length + v.length > MAX_FORM_TOTAL_CHARS) break;
+    totalChars += k.length + v.length;
+    out.push([k, v]);
+  }
+  return out;
+}
 
 const LEVEL_STYLE: Record<ConsoleEntry["level"], string> = {
   log: "text-fg/80",
@@ -31,15 +54,16 @@ function formatCell(cell: SqlCell): string {
   return cell === null ? "NULL" : String(cell);
 }
 
-export function PhpPreviewPane({ files, revision }: Props) {
+export function PhpPreviewPane({ files, revision, taskFiles }: Props) {
+  const effectiveFiles = useMemo(() => enforceTaskSchemaFiles(files, taskFiles), [files, taskFiles]);
   const frameId = useId();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const pages = useMemo(() => {
-    const all = previewablePages(files);
+    const all = previewablePages(effectiveFiles);
     // W zadaniach PHP pokazujemy pliki .php przed .html (np. index.php jako pierwszy)
     return [...all].sort((a, b) => Number(b.endsWith(".php")) - Number(a.endsWith(".php")));
-  }, [files]);
-  const hasSqlSeed = useMemo(() => files.some((f) => f.name.toLowerCase().endsWith(".sql")), [files]);
+  }, [effectiveFiles]);
+  const hasSqlSeed = useMemo(() => effectiveFiles.some((f) => f.name.toLowerCase().endsWith(".sql")), [effectiveFiles]);
 
   const [page, setPage] = useState<string>(() => pages[0] ?? "");
   const [viewTab, setViewTab] = useState<"page" | "db">("page");
@@ -56,6 +80,8 @@ export function PhpPreviewPane({ files, revision }: Props) {
   const pendingHtml = useRef<string | null>(null);
   const cookiesRef = useRef<Record<string, string>>({});
   const activeRunToken = useRef(0);
+  const runningRef = useRef(false);
+  const lastInteractiveAt = useRef(0);
   const nextId = useRef(0);
 
   useEffect(() => {
@@ -92,10 +118,11 @@ export function PhpPreviewPane({ files, revision }: Props) {
 
       if (resetSession) cookiesRef.current = {};
       if (opts.clearConsole) setEntries([]);
+      runningRef.current = true;
       setRunning(true);
 
       const res = await getPhpExecutor().run({
-        files,
+        files: effectiveFiles,
         entry: targetEntry,
         method,
         query,
@@ -108,6 +135,7 @@ export function PhpPreviewPane({ files, revision }: Props) {
       });
 
       if (token !== activeRunToken.current) return;
+      runningRef.current = false;
       setRunning(false);
       cookiesRef.current = res.cookies;
       if (res.schema) setSchema(res.schema);
@@ -130,7 +158,7 @@ export function PhpPreviewPane({ files, revision }: Props) {
             ? `<!DOCTYPE html><html lang="pl"><body style="font-family:monospace;padding:1rem;color:#b91c1c;background:#fef2f2"><h3>Błąd wykonania PHP (${res.finalEntry})</h3><pre>${res.errors.join("\n").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c] ?? c)}</pre></body></html>`
             : "<!DOCTYPE html><html lang=\"pl\"><body style=\"font-family:sans-serif;padding:1rem;color:#64748b\">Skrypt nie wygenerował żadnej treści HTML.</body></html>";
 
-      const built = buildPreviewDocument(files, res.finalEntry, {
+      const built = buildPreviewDocument(effectiveFiles, res.finalEntry, {
         frameId,
         overrideHtml: htmlToRender,
         enableFormBridge: true,
@@ -141,7 +169,7 @@ export function PhpPreviewPane({ files, revision }: Props) {
       setRunId((n) => n + 1);
       setStaleRevision(null);
     },
-    [files, page, hasSqlSeed, frameId, pushEntries],
+    [effectiveFiles, page, hasSqlSeed, frameId, pushEntries],
   );
 
   useEffect(() => {
@@ -163,20 +191,27 @@ export function PhpPreviewPane({ files, revision }: Props) {
           data.level === "error" || data.level === "warn" || data.level === "info" ? data.level : "log";
         pushEntries([{ level, text: String(data.text ?? "").slice(0, 2000) }]);
       } else if (data.type === "navigate" && typeof data.page === "string") {
+        const now = Date.now();
+        if (runningRef.current || now - lastInteractiveAt.current < FORM_THROTTLE_MS) return;
         if (pages.includes(data.page)) {
+          lastInteractiveAt.current = now;
           void execute({
             entry: data.page,
             method: "GET",
-            query: typeof data.query === "string" ? data.query : "",
+            query: typeof data.query === "string" ? data.query.slice(0, 4096) : "",
             resetDb: false,
             resetSession: false,
           });
         }
       } else if (data.type === "form-submit") {
-        const target = pages.includes(data.action) ? data.action : page;
-        const fields = Array.isArray(data.fields) ? data.fields : [];
+        const now = Date.now();
+        if (runningRef.current || now - lastInteractiveAt.current < FORM_THROTTLE_MS) return;
+        lastInteractiveAt.current = now;
+        const target = typeof data.action === "string" && pages.includes(data.action) ? data.action : page;
+        const fields = sanitizeFormFields(data.fields);
+        const safeQuery = typeof data.query === "string" ? data.query.slice(0, 4096) : "";
         if (data.method === "GET") {
-          const params = new URLSearchParams(data.query || "");
+          const params = new URLSearchParams(safeQuery);
           for (const [k, v] of fields) params.append(k, v);
           void execute({
             entry: target,
@@ -189,7 +224,7 @@ export function PhpPreviewPane({ files, revision }: Props) {
           void execute({
             entry: target,
             method: "POST",
-            query: typeof data.query === "string" ? data.query : "",
+            query: safeQuery,
             postFields: fields,
             resetDb: false,
             resetSession: false,
@@ -210,7 +245,7 @@ export function PhpPreviewPane({ files, revision }: Props) {
           type="button"
           className="btn-primary btn-sm"
           disabled={running || !page}
-          onClick={() => void execute({ entry: page, method: "GET", resetDb: !hasRun, clearConsole: true })}
+          onClick={() => void execute({ entry: page, method: "GET", resetDb: !hasRun, resetSession: !hasRun, clearConsole: true })}
           title="Uruchom skrypt PHP"
         >
           {running ? "Wykonywanie…" : "▶ Uruchom PHP"}
@@ -222,7 +257,7 @@ export function PhpPreviewPane({ files, revision }: Props) {
           onChange={(e) => {
             const next = e.target.value;
             setPage(next);
-            void execute({ entry: next, method: "GET", resetDb: !hasRun });
+            void execute({ entry: next, method: "GET", resetDb: !hasRun, resetSession: !hasRun });
           }}
           aria-label="Plik startowy PHP"
         >

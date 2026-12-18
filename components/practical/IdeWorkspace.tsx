@@ -318,7 +318,7 @@ export function IdeWorkspace({
             }}
           />
           <div className="min-h-0 flex-1">
-            <PreviewPane files={files} revision={revision} runtime={state.task.runtime} />
+            <PreviewPane files={files} revision={revision} runtime={state.task.runtime} taskFiles={state.task.files} />
           </div>
         </div>
       </div>
@@ -327,7 +327,9 @@ export function IdeWorkspace({
       <div className="min-h-0 flex-1 lg:hidden">
         {mobileTab === "sheet" && sheetPanel}
         {mobileTab === "code" && editorPanel}
-        {mobileTab === "preview" && <PreviewPane files={files} revision={revision} runtime={state.task.runtime} />}
+        {mobileTab === "preview" && (
+          <PreviewPane files={files} revision={revision} runtime={state.task.runtime} taskFiles={state.task.files} />
+        )}
       </div>
     </div>
   );

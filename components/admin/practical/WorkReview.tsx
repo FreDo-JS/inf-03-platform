@@ -296,8 +296,8 @@ export function WorkReview({ queue, similar, onOpenOther, onSaved, attempt, task
         <div className="card overflow-hidden" style={{ minHeight: 420 }}>
           <h3 className="border-b border-white/[0.06] px-4 py-2.5 font-semibold">Podgląd pracy</h3>
           <div style={{ height: 380 }}>
-            {/* runtime: bez niego praca z zadania reactowego pokazywała pusty div#root */}
-            <PreviewPane files={attempt.files} revision={0} runtime={task.runtime} />
+            {/* runtime + taskFiles: chronimy baza.sql i uruchamiamy właściwy silnik */}
+            <PreviewPane files={attempt.files} revision={0} runtime={task.runtime} taskFiles={task.files} />
           </div>
         </div>
       </div>

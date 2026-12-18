@@ -4,6 +4,7 @@
 // w przeglądarce (public/vendor/php-worker.js) oraz w testach automatycznych w Node.
 
 import { setPhpIniEntries, type PHP } from "@php-wasm/universal";
+import type { SqlJsStatic } from "sql.js";
 import type {
   PhpRunRequest,
   PhpRunResult,
@@ -11,27 +12,24 @@ import type {
   SqlStatementOutcome,
 } from "@/lib/practical/executor";
 import {
+  PHP_DATA_DIR,
   PHP_DB_PATH,
-  PHP_INIT_DB_SCRIPT,
-  PHP_INSPECT_DB_SCRIPT,
   PHP_MYSQLI_SHIM,
   PHP_SESSIONS_DIR,
   PHP_WORKSPACE_DIR,
 } from "@/lib/practical/phpMysqliShim";
-import { splitSqlStatements, translateMysqlStatement } from "@/lib/practical/sqlDialect";
+import { createSqliteBufferFromSchema, inspectSqliteBuffer } from "@/lib/practical/sqlEngine";
 import type { ProjectFile } from "@/types/practical";
 
 const SAFE_FILE_RE = /^[A-Za-z0-9_-]{1,40}\.(html|css|js|jsx|php|sql|txt)$/;
 const MAX_REDIRECTS = 5;
+const MAX_HTML_CHARS = 2 * 1024 * 1024;
 
 const TEBBY_DIR = "/tebby";
 const SHIM_PATH = `${TEBBY_DIR}/mysqli_shim.php`;
-const INIT_DB_PATH = `${TEBBY_DIR}/init_db.php`;
-const INSPECT_DB_PATH = `${TEBBY_DIR}/inspect_db.php`;
-const SCHEMA_INIT_JSON = `${TEBBY_DIR}/schema_init.json`;
-const INSPECT_REQ_JSON = `${TEBBY_DIR}/inspect_req.json`;
+const ERROR_LOG_PATH = `${TEBBY_DIR}/php_errors.log`;
 
-/** Pamiętamy, które instancje PHP mają już skonfigurowany auto_prepend_file. */
+/** Pamiętamy, które instancje PHP mają już skonfigurowany auto_prepend_file i php.ini. */
 const initializedInstances = new WeakSet<PHP>();
 
 function ensureDir(php: PHP, path: string): void {
@@ -65,24 +63,32 @@ function clearDirFiles(php: PHP, dir: string): void {
 }
 
 /**
- * Konfiguruje świeżą instancję PHP: katalogi, nakładkę mysqli, skrypty
- * pomocnicze bazy i wpisy php.ini (auto_prepend_file, sesje, display_errors).
+ * Konfiguruje świeżą instancję PHP: katalogi, nakładkę mysqli, izolację open_basedir
+ * i wpisy php.ini (wyłączony OPcache, brak wrapperów sieciowych, błędy wyłącznie do logu).
  */
 export async function preparePhpRuntime(php: PHP): Promise<void> {
-  if (initializedInstances.has(php)) return;
-
   ensureDir(php, PHP_WORKSPACE_DIR);
   ensureDir(php, TEBBY_DIR);
+  ensureDir(php, PHP_DATA_DIR);
   ensureDir(php, PHP_SESSIONS_DIR);
 
+  // Zawsze odtwarzamy czystą nakładkę przed uruchomieniem — nawet jeśli poprzedni
+  // skrypt próbował ją nadpisać, kolejny zawsze dostaje niezmienioną kopię.
   php.writeFile(SHIM_PATH, PHP_MYSQLI_SHIM);
-  php.writeFile(INIT_DB_PATH, PHP_INIT_DB_SCRIPT);
-  php.writeFile(INSPECT_DB_PATH, PHP_INSPECT_DB_SCRIPT);
+
+  if (initializedInstances.has(php)) return;
 
   await setPhpIniEntries(php, {
     auto_prepend_file: SHIM_PATH,
-    display_errors: "1",
+    open_basedir: `${PHP_WORKSPACE_DIR}:${PHP_DATA_DIR}:${PHP_SESSIONS_DIR}:${SHIM_PATH}:/tmp`,
+    "opcache.enable": "0",
+    "opcache.enable_cli": "0",
+    allow_url_fopen: "0",
+    allow_url_include: "0",
+    display_errors: "0",
     display_startup_errors: "0",
+    log_errors: "1",
+    error_log: ERROR_LOG_PATH,
     html_errors: "0",
     error_reporting: String(32767),
     "session.save_path": PHP_SESSIONS_DIR,
@@ -106,18 +112,6 @@ export function resolvePhpSchemaFile(
   const baza = files.find((f) => f.name.toLowerCase() === "baza.sql");
   if (baza) return baza;
   return files.find((f) => f.name.toLowerCase().endsWith(".sql"));
-}
-
-/** Tłumaczy plik zrzutu MySQL/phpMyAdmin na listę instrukcji SQLite. */
-function compileSchemaStatements(schemaSql: string): string[] {
-  const out: string[] = [];
-  for (const raw of splitSqlStatements(schemaSql)) {
-    const translated = translateMysqlStatement(raw);
-    if (translated.kind === "sql" && translated.sql.trim().length > 0) {
-      out.push(translated.sql);
-    }
-  }
-  return out;
 }
 
 function encodeFormFields(fields: ReadonlyArray<readonly [string, string]>): Uint8Array {
@@ -193,12 +187,14 @@ function resolveRedirectTarget(
 
 function cleanPhpMessage(raw: string): string {
   return raw
+    .replace(/^\[[^\]]+\]\s*PHP\s+/i, "")
     .replaceAll(`${PHP_WORKSPACE_DIR}/`, "")
+    .replaceAll(`${PHP_DATA_DIR}/`, "")
     .replaceAll(`${TEBBY_DIR}/`, "")
     .trim();
 }
 
-function extractPhpErrors(stderr: string, html: string): { errors: string[]; hasFatal: boolean } {
+function extractPhpErrors(stderr: string, errorLog: string): { errors: string[]; hasFatal: boolean } {
   const errors: string[] = [];
   const seen = new Set<string>();
   const push = (msg: string) => {
@@ -208,17 +204,11 @@ function extractPhpErrors(stderr: string, html: string): { errors: string[]; has
     errors.push(cleaned);
   };
 
-  if (stderr.trim().length > 0) {
-    for (const line of stderr.split(/\r?\n/)) {
+  for (const source of [stderr, errorLog]) {
+    if (source.trim().length === 0) continue;
+    for (const line of source.split(/\r?\n/)) {
       if (line.trim().length > 0) push(line);
     }
-  }
-
-  // PHP z display_errors=1 wypisuje błędy także na stdout (np. Parse error / Fatal error / Warning)
-  const inlineErrorRe = /(?:^|\n)((?:Fatal error|Parse error|Warning|Notice|Deprecated|Uncaught [^:\n]+):[^\n]+)/g;
-  let match: RegExpExecArray | null;
-  while ((match = inlineErrorRe.exec(html)) !== null) {
-    if (match[1]) push(match[1]);
   }
 
   const hasFatal = errors.some((e) => /^(?:Fatal error|Parse error|Uncaught )/i.test(e));
@@ -236,10 +226,15 @@ function findHeaderValue(headers: Record<string, string[]>, name: string): strin
 }
 
 /**
- * Wykonuje żądanie PHP w piaskownicy WASM z opcjonalną inicjalizacją bazy SQL,
- * obsługą formularzy GET/POST, ciasteczek/sesji, przekierowań oraz inspekcją bazy.
+ * Wykonuje żądanie PHP w piaskownicy WASM z opcjonalną inicjalizacją bazy SQL
+ * (po stronie JS w sql.js), obsługą formularzy GET/POST, ciasteczek/sesji,
+ * przekierowań oraz inspekcją/weryfikacją bazy poza kodem PHP ucznia.
  */
-export async function executePhpRequest(php: PHP, req: PhpRunRequest): Promise<PhpRunResult> {
+export async function executePhpRequest(
+  php: PHP,
+  req: PhpRunRequest,
+  sqlJs: SqlJsStatic,
+): Promise<PhpRunResult> {
   const started = Date.now();
   await preparePhpRuntime(php);
 
@@ -287,36 +282,18 @@ export async function executePhpRequest(php: PHP, req: PhpRunRequest): Promise<P
     clearDirFiles(php, PHP_SESSIONS_DIR);
   }
 
-  // 3. Opcjonalna inicjalizacja bazy danych z pliku .sql
+  // 3. Opcjonalna inicjalizacja bazy danych z pliku .sql w pełni po stronie JS (sql.js)
   const shouldInitDb = req.resetDb !== false || !php.fileExists(PHP_DB_PATH);
   if (shouldInitDb) {
+    clearDirFiles(php, PHP_DATA_DIR);
     const schemaFile = resolvePhpSchemaFile(req.files, req.schemaFile);
-    const statements = schemaFile ? compileSchemaStatements(schemaFile.content) : [];
-    php.writeFile(SCHEMA_INIT_JSON, JSON.stringify(statements));
-    const initRes = await php.run({ scriptPath: INIT_DB_PATH, method: "GET" });
-    try {
-      const parsed = JSON.parse(initRes.text) as { ok?: boolean; error?: string };
-      if (parsed.ok !== true) {
-        return {
-          ok: false,
-          status: 500,
-          html: "",
-          errors: [parsed.error ?? "Nie udało się zainicjalizować bazy startowej."],
-          headers: {},
-          cookies: { ...(req.cookies ?? {}) },
-          finalEntry: req.entry,
-          finalQuery: normalizeQuery(req.query),
-          redirected: false,
-          backend: "browser-wasm",
-          durationMs: Date.now() - started,
-        };
-      }
-    } catch {
+    const created = createSqliteBufferFromSchema(sqlJs, schemaFile?.content ?? "");
+    if (!created.ok) {
       return {
         ok: false,
         status: 500,
         html: "",
-        errors: [cleanPhpMessage(initRes.errors || initRes.text || "Błąd inicjalizacji bazy danych.")],
+        errors: [created.error],
         headers: {},
         cookies: { ...(req.cookies ?? {}) },
         finalEntry: req.entry,
@@ -326,6 +303,7 @@ export async function executePhpRequest(php: PHP, req: PhpRunRequest): Promise<P
         durationMs: Date.now() - started,
       };
     }
+    php.writeFile(PHP_DB_PATH, created.bytes);
   }
 
   // 4. Wykonanie skryptu PHP (z opcjonalnym podążaniem za nagłówkiem Location)
@@ -374,6 +352,11 @@ export async function executePhpRequest(php: PHP, req: PhpRunRequest): Promise<P
       body = encodeFormFields(currentPostFields ?? []);
     }
 
+    // Czyścimy log błędów przed każdym wywołaniem (poza open_basedir ucznia)
+    php.writeFile(ERROR_LOG_PATH, "");
+    // Odtwarzamy nakładkę przed każdym przeskokiem przekierowania
+    php.writeFile(SHIM_PATH, PHP_MYSQLI_SHIM);
+
     let resStatus = 200;
     let resHeaders: Record<string, string[]> = {};
     let resText = "";
@@ -419,12 +402,19 @@ export async function executePhpRequest(php: PHP, req: PhpRunRequest): Promise<P
       hasFatal = true;
     }
 
+    const resErrorLog = php.fileExists(ERROR_LOG_PATH) ? php.readFileAsText(ERROR_LOG_PATH) : "";
+
     finalStatus = resStatus;
     finalHeaders = resHeaders;
     cookies = parseSetCookies(finalHeaders, cookies);
-    finalHtml = resText;
+    if (resText.length > MAX_HTML_CHARS) {
+      finalHtml = resText.slice(0, MAX_HTML_CHARS);
+      allErrors = [...allErrors, `Odpowiedź HTML przekroczyła limit ${Math.round(MAX_HTML_CHARS / 1024)} KB i została przycięta.`];
+    } else {
+      finalHtml = resText;
+    }
 
-    const parsedErr = extractPhpErrors(resStderr, finalHtml);
+    const parsedErr = extractPhpErrors(resStderr, resErrorLog);
     if (parsedErr.errors.length > 0) {
       allErrors = [...allErrors, ...parsedErr.errors];
     }
@@ -448,47 +438,26 @@ export async function executePhpRequest(php: PHP, req: PhpRunRequest): Promise<P
     break;
   }
 
-  // 5. Opcjonalna inspekcja schematu bazy lub zapytanie weryfikujące stan bazy
+  // 5. Opcjonalna inspekcja schematu bazy lub zapytanie weryfikujące — bezpośrednio w JS (sql.js),
+  // całkowicie poza środowiskiem PHP, więc kod ucznia nie może sfałszować wyniku verifySql.
   let schema: SqlSchemaTable[] | undefined;
   let verify: SqlStatementOutcome | undefined;
 
   if (req.inspectSchema === true || (req.verifySql && req.verifySql.trim().length > 0)) {
-    let translatedVerify = "";
-    const verifyOriginal = req.verifySql?.trim() ?? "";
-    if (verifyOriginal.length > 0) {
-      const stmts = splitSqlStatements(verifyOriginal);
-      const lastRaw = stmts[stmts.length - 1] ?? verifyOriginal;
-      const tr = translateMysqlStatement(lastRaw);
-      translatedVerify = tr.kind === "sql" ? tr.sql : lastRaw;
-    }
-
-    php.writeFile(
-      INSPECT_REQ_JSON,
-      JSON.stringify({
-        inspectSchema: req.inspectSchema === true,
-        verifySql: translatedVerify,
-        verifyOriginal,
-      }),
-    );
-
-    const inspectRes = await php.run({ scriptPath: INSPECT_DB_PATH, method: "GET" });
+    let dbBytes: Uint8Array | null = null;
     try {
-      const parsed = JSON.parse(inspectRes.text) as {
-        schema?: SqlSchemaTable[] | null;
-        verify?: SqlStatementOutcome | null;
-      };
-      if (Array.isArray(parsed.schema)) schema = parsed.schema;
-      if (parsed.verify) verify = parsed.verify;
-    } catch {
-      if (verifyOriginal.length > 0) {
-        verify = {
-          index: 1,
-          sql: verifyOriginal,
-          ok: false,
-          error: "Nie udało się odczytać stanu bazy po wykonaniu skryptu PHP.",
-        };
+      if (php.fileExists(PHP_DB_PATH)) {
+        dbBytes = php.readFileAsBuffer(PHP_DB_PATH);
       }
+    } catch {
+      dbBytes = null;
     }
+    const inspected = inspectSqliteBuffer(sqlJs, dbBytes, {
+      inspectSchema: req.inspectSchema === true,
+      verifySql: req.verifySql,
+    });
+    schema = inspected.schema;
+    verify = inspected.verify;
   }
 
   return {

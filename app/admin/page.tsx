@@ -15,6 +15,8 @@ export default async function AdminPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/admin/login");
+  const { data: adminFlag } = await supabase.rpc("is_admin");
+  if (adminFlag !== true) redirect("/admin/login");
 
   const [cats, subs, prog, teachers] = await Promise.all([
     loadCategories(supabase),
