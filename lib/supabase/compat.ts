@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CategoryRow, Database, ProgressRow, TeacherRow } from "@/types/db";
+import type { NotatkaWejscie } from "@/lib/teoria/szukaj";
 
 /**
  * Zgodność z bazą, w której nie wykonano jeszcze wszystkich migracji.
@@ -73,6 +74,27 @@ export async function loadNoteIds(supabase: Server): Promise<string[]> {
     return [];
   }
   return data.map((r) => r.subtopic_id);
+}
+
+/** Notatki z tytułami i działami do wyszukiwarki teorii. Brak tabeli 033 = pusta lista, null = błąd bazy. */
+export async function loadSearchNotes(supabase: Server): Promise<NotatkaWejscie[] | null> {
+  const [cats, subs, notes] = await Promise.all([
+    loadCategories(supabase),
+    supabase.from("subtopics").select("id, category_id, position, title").order("position"),
+    supabase.from("subtopic_notes").select("subtopic_id, content_md"),
+  ]);
+  if (cats === null || subs.error) return null;
+  if (notes.error) {
+    if (!isMissingInDb(notes.error)) return null;
+    warnMissing("033_subtopic_notes.sql", "tabeli subtopic_notes");
+    return [];
+  }
+  const tresci = new Map(notes.data.map((n) => [n.subtopic_id, n.content_md]));
+  return cats.flatMap((c) =>
+    subs.data
+      .filter((s) => s.category_id === c.id && tresci.has(s.id))
+      .map((s) => ({ id: s.id, tytul: s.title, dzial: c.title, kwalifikacja: c.qualification, tresc: tresci.get(s.id)! })),
+  );
 }
 
 /** Nazwy nauczycieli są ozdobnikiem — ich brak nigdy nie blokuje strony. */

@@ -371,6 +371,19 @@ poprawne po zmianie treści testu (panel pokazuje wtedy tylko, że szczegóły p
 z tej samej klasy raz na minutę, 120 podejść na 10 minut z jednego adresu (pracownia wychodzi jednym IP); adres
 zapisujemy tylko jako skrót.
 
+## Szukanie w teorii
+
+Pole na górze zakładki **Teoria** (`components/teoria/SzukajTeorii.tsx`) szuka w treści notatek **obu** kwalifikacji, zapytanie
+zostaje w adresie (`/teoria?szukaj=join`). Notatki ważą ponad 1 MB, więc nie idą do przeglądarki: `GET /teoria/szukaj?q=`
+trzyma w pamięci serwera indeks odświeżany co 5 minut (nowa notatka pojawia się w wynikach po tym czasie) i odsyła same trafienia.
+Indeks czyta klient bez ciasteczek (`lib/supabase/public.ts`), żeby nie zależał od czyjejś sesji. Gdy serwer nie odda treści,
+strona szuka w samych tytułach INF.03 i mówi o tym.
+
+Całe dopasowanie to czyste funkcje w `lib/teoria/szukaj.ts` (bez polskich znaków, prosta odmiana, tytuł przed nagłówkiem
+i treścią, krótkie słowa jak `for` najpierw jako całe wyrazy). Okno teorii podkreśla te same słowa przez CSS Custom Highlight API
+(`lib/hooks/usePodswietlenie.ts`), bez zmian w drzewie Reacta. Testy: `tests/js/teoria-szukaj.test.mjs`
+i `tests/sql/teoria-szukaj.mjs` (m.in. JOIN, pętla, `$_POST` prowadzą do właściwej lekcji). Bez migracji.
+
 ## Teoria przy podtematach
 
 Podtemat może mieć własne opracowanie zamiast (albo obok) linków: `subtopic_notes` (033). Na mapie

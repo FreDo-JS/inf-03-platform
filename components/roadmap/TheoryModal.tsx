@@ -9,12 +9,16 @@ import { getBrowserSupabase } from "@/lib/supabase/client";
 import { safeLinkUrl } from "@/lib/validation";
 import { idWizualizacji } from "@/lib/teoria/wizualizacje";
 import { Wizualizacja } from "@/components/teoria/wizualizacje";
-import { BookOpen, X } from "lucide-react";
+import { usePodswietlenie } from "@/lib/hooks/usePodswietlenie";
+import { BookOpen, ChevronDown, ChevronUp, X } from "lucide-react";
 
 type Props = {
   subtopicId: string;
   title: string;
   onClose: () => void;
+  /** otwarte z wyszukiwarki: podkreśl te słowa i przewiń do podanej sekcji */
+  szukane?: string;
+  sekcja?: string;
 };
 
 /**
@@ -23,10 +27,12 @@ type Props = {
  * Markdown bez rehype-raw: surowy HTML z notatki się nie wyrenderuje, a linki
  * przechodzą przez safeLinkUrl (tylko http/https).
  */
-export function TheoryModal({ subtopicId, title, onClose }: Props) {
+export function TheoryModal({ subtopicId, title, onClose, szukane, sekcja }: Props) {
   const [content, setContent] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const trescRef = useRef<HTMLDivElement>(null);
+  const znalezione = usePodswietlenie(trescRef, content === null ? null : (szukane ?? null), sekcja);
 
   useEffect(() => {
     let cancelled = false;
@@ -86,7 +92,24 @@ export function TheoryModal({ subtopicId, title, onClose }: Props) {
             </button>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6 sm:px-6">
+          {szukane && znalezione.ile > 0 && (
+            <div className="flex items-center gap-2 border-b border-white/[0.06] px-5 py-2 text-xs text-muted sm:px-6">
+              <span className="min-w-0 flex-1 truncate">
+                Szukane: <strong className="font-semibold text-fg">{szukane}</strong>
+              </span>
+              <span className="shrink-0 tabular-nums" aria-live="polite">
+                {znalezione.nr + 1} z {znalezione.ile}
+              </span>
+              <button type="button" className="btn-ghost btn-sm" onClick={() => znalezione.idz(-1)} aria-label="Poprzednie miejsce">
+                <ChevronUp size={14} aria-hidden />
+              </button>
+              <button type="button" className="btn-ghost btn-sm" onClick={() => znalezione.idz(1)} aria-label="Następne miejsce">
+                <ChevronDown size={14} aria-hidden />
+              </button>
+            </div>
+          )}
+
+          <div ref={trescRef} className="min-h-0 flex-1 overflow-y-auto px-5 pb-6 sm:px-6">
             {error ? (
               <p className="pt-5 text-sm text-muted">Nie udało się wczytać teorii. Spróbuj ponownie za chwilę.</p>
             ) : content === null ? (

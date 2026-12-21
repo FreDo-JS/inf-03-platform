@@ -2,11 +2,15 @@ import type { Metadata } from "next";
 import { TeoriaView } from "@/components/teoria/TeoriaView";
 import { loadCategories, loadNoteIds } from "@/lib/supabase/compat";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { MAX_ZNAKOW } from "@/lib/teoria/szukaj";
 
 export const metadata: Metadata = { title: "Teoria" };
 export const dynamic = "force-dynamic";
 
-export default async function TeoriaPage() {
+type Props = { searchParams: Promise<{ szukaj?: string | string[] }> };
+
+export default async function TeoriaPage({ searchParams }: Props) {
+  const { szukaj } = await searchParams;
   const supabase = await getServerSupabase();
   const [cats, subs, noteIds] = await Promise.all([
     loadCategories(supabase),
@@ -29,6 +33,7 @@ export default async function TeoriaPage() {
       categories={inf03}
       subtopics={subs.data.filter((s) => ids.has(s.category_id))}
       noteIds={noteIds}
+      szukaj={typeof szukaj === "string" ? szukaj.slice(0, MAX_ZNAKOW) : ""}
     />
   );
 }
