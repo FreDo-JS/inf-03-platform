@@ -17,6 +17,8 @@ HSL ułatwia budowanie palety: ten sam odcień, różne jasności → spójny ze
 - **Dopełniająca** — barwy naprzeciw siebie (niebieski i pomarańczowy); mocny kontrast, dobra na akcent.
 - **Triada** — trzy barwy co 120°.
 
+![Cztery koła barw z zaznaczoną harmonią monochromatyczną, analogiczną, dopełniającą i triadą](#wizualizacja-kolo-barw)
+
 ## Zasada 60-30-10
 
 - **60%** — kolor dominujący (zwykle tło, neutralny),
@@ -34,6 +36,8 @@ HSL ułatwia budowanie palety: ten sam odcień, różne jasności → spójny ze
 Szary tekst na szarym tle prawie zawsze nie przechodzi. Sprawdzisz to w narzędziach deweloperskich przeglądarki albo w kalkulatorze kontrastu WebAIM.
 
 **Kolor nie może być jedyną informacją**: pole z błędem oznacz na czerwono *i* komunikatem tekstowym — osoby z daltonizmem mogą czerwieni nie odróżnić.
+
+![Próbki tekstu na różnych tłach z podanym kontrastem i informacją, czy przechodzą poziom AA](#wizualizacja-kontrast-tekstu)
 
 ## Zmienne CSS — jedna paleta dla całej strony
 

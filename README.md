@@ -45,6 +45,7 @@ Stack: Next.js 15 (App Router) · TypeScript (strict) · Tailwind CSS · Supabas
    - `supabase/037_praktyka_react.sql` — zadania praktyczne w Reakcie: pliki `.jsx`, tryb zadania, test na kodzie źródłowym
    - `supabase/038_praktyka_react_zadanie.sql` — zadanie „Lista zakupow (React)" na 60 minut
    - `supabase/044_teoria_sql.sql` — teoria do wszystkich podtematów działu „Bazy danych i SQL” (przycisk **Teoria** na mapie)
+   - `supabase/062_wizualizacje_teorii.sql` — animacje i rysunki w teorii (uruchom po plikach z teorią; działa z wersją aplikacji, która je zawiera)
 
    Masz już bazę z poprzedniej wersji? Uruchom brakujące migracje (`002…`, `003…`) — nic nie nadpisują,
    a ponowne uruchomienie niczego nie duplikuje.

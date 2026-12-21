@@ -15,6 +15,8 @@
 
 Rastrowe logo 200×200 px na billboardzie trzeba by rozciągnąć wielokrotnie — piksele zrobią się widoczne jak klocki. To samo logo w SVG wydrukuje się ostro w każdym rozmiarze, bo komputer od nowa przelicza kształty.
 
+![To samo logo jako raster i jako wektor: po powiększeniu w rastrze widać piksele, a wektor zostaje ostry](#wizualizacja-raster-wektor)
+
 ## Rasteryzacja i wektoryzacja
 
 - **Rasteryzacja** — zamiana wektora na piksele (dzieje się zawsze przy wyświetlaniu na ekranie i przy eksporcie SVG do PNG).

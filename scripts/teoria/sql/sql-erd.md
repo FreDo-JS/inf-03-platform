@@ -28,6 +28,8 @@ Symbole w notacji kurzej stopki (czytamy przy encji, do której linia dochodzi):
 | kreska i „kurza stopka” | jeden lub więcej |
 | kółko i „kurza stopka” | zero lub więcej |
 
+![Symbole kurzej stopki na końcach linii oraz związek klienta z zamówieniem w notacji kurzej stopki i Chena](#wizualizacja-erd-symbole)
+
 ## Od diagramu do tabel
 
 ```text

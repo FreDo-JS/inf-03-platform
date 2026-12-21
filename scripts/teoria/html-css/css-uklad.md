@@ -24,6 +24,8 @@
 
 Zapamiętaj: `justify-content` — oś główna (przy `row`: poziomo), `align-items` — oś poprzeczna (przy `row`: pionowo).
 
+![Trzy pudełka w kontenerze flex, które przestawiają się po zmianie flex-direction, justify-content i align-items](#wizualizacja-css-flexbox)
+
 ## Grid
 
 ```css
@@ -57,6 +59,8 @@ Jednostka `fr` to część wolnej przestrzeni. `repeat(3, 1fr)` = trzy równe ko
 | `sticky` | zwykłe, dopóki nie dojdzie do krawędzi przy przewijaniu, potem przyklejone |
 
 Przesunięcie ustawiasz `top`, `right`, `bottom`, `left`, a kolejność nakładania — `z-index`.
+
+![Mini-strona do przewijania z pudełkiem, które zachowuje się inaczej przy każdej wartości position](#wizualizacja-css-position)
 
 ## Overflow — treść, która się nie mieści
 

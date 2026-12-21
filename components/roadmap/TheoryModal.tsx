@@ -7,6 +7,8 @@ import remarkGfm from "remark-gfm";
 import { Portal } from "@/components/shell/Portal";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { safeLinkUrl } from "@/lib/validation";
+import { idWizualizacji } from "@/lib/teoria/wizualizacje";
+import { Wizualizacja } from "@/components/teoria/wizualizacje";
 import { BookOpen, X } from "lucide-react";
 
 type Props = {
@@ -130,7 +132,40 @@ function useHighlightPlugins(): PluggableList {
   return plugins;
 }
 
-/** Treść teorii: Markdown bez surowego HTML-a, linki tylko http/https, bez obrazków z zewnątrz. */
+// Poza komponentem, żeby ponowne odrysowanie okna nie zaczynało animacji od nowa.
+const KOMPONENTY_MD: NonNullable<MarkdownOptions["components"]> = {
+  a: ({ href, children }) => {
+    const safe = safeLinkUrl(href);
+    if (!safe) return <span>{children}</span>;
+    return (
+      <a href={safe} target="_blank" rel="noopener noreferrer nofollow">
+        {children}
+      </a>
+    );
+  },
+  // zwykłych obrazków nie ładujemy; znany znacznik zamienia się na wbudowany rysunek
+  img: ({ src, alt }) => {
+    const id = idWizualizacji(src);
+    return id ? <Wizualizacja id={id} opis={alt ?? ""} /> : null;
+  },
+  // znacznik rysunku stoi sam w akapicie, a <figure> nie może leżeć w <p>
+  p: ({ node, children }) => {
+    const [pierwszy, ...reszta] = node?.children ?? [];
+    const sam = reszta.length === 0 && pierwszy?.type === "element" && pierwszy.tagName === "img";
+    return sam ? <>{children}</> : <p>{children}</p>;
+  },
+  // szerokie tabele przewijają się w poziomie, zamiast rozpychać okno na telefonie
+  table: ({ children }) => (
+    <div className="overflow-x-auto">
+      <table>{children}</table>
+    </div>
+  ),
+};
+
+/**
+ * Treść teorii: Markdown bez surowego HTML-a, linki tylko http/https, bez obrazków z zewnątrz.
+ * Wyjątek to znaczniki `![opis](#wizualizacja-…)`: pokazują animację lub rysunek wbudowany w aplikację.
+ */
 export function TheoryMarkdown({ content }: { content: string }) {
   const rehypePlugins = useHighlightPlugins();
   return (
@@ -138,25 +173,7 @@ export function TheoryMarkdown({ content }: { content: string }) {
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={rehypePlugins}
-        components={{
-          a: ({ href, children }) => {
-            const safe = safeLinkUrl(href);
-            if (!safe) return <span>{children}</span>;
-            return (
-              <a href={safe} target="_blank" rel="noopener noreferrer nofollow">
-                {children}
-              </a>
-            );
-          },
-          // obrazki w notatkach nie są przewidziane — nie ładujemy niczego z zewnątrz
-          img: () => null,
-          // szerokie tabele przewijają się w poziomie, zamiast rozpychać okno na telefonie
-          table: ({ children }) => (
-            <div className="overflow-x-auto">
-              <table>{children}</table>
-            </div>
-          ),
-        }}
+        components={KOMPONENTY_MD}
       >
         {content}
       </ReactMarkdown>

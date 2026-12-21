@@ -284,6 +284,8 @@ Symbole w notacji kurzej stopki (czytamy przy encji, do której linia dochodzi):
 | kreska i „kurza stopka” | jeden lub więcej |
 | kółko i „kurza stopka” | zero lub więcej |
 
+![Symbole kurzej stopki na końcach linii oraz związek klienta z zamówieniem w notacji kurzej stopki i Chena](#wizualizacja-erd-symbole)
+
 ## Od diagramu do tabel
 
 ```text
@@ -416,6 +418,8 @@ FIELDS TERMINATED BY ';';
 | `ON warunek` | warunek łączenia, zwykle `klucz_obcy = klucz_główny` |
 
 MySQL i MariaDB **nie mają** `FULL OUTER JOIN` — zastępuje się go sumą (`UNION`) złączenia lewego i prawego.
+
+![Animacja: wiersze tabel uczniowie i klasy łączone w pary przez INNER, LEFT i RIGHT JOIN, z NULL tam, gdzie brakuje pary](#wizualizacja-sql-join)
 
 ## Przykład
 

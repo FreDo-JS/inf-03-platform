@@ -214,6 +214,11 @@ body {
 .prose-inf03 hr { border: 0; border-top: 1px solid #1f2d39; margin: 1.2rem 0; }
 .prose-inf03 strong { color: #e8f0f5; font-weight: 600; }
 
+/* Przykłady @keyframes w lekcji o animacjach (components/teoria/wizualizacje/AnimacjeCss.tsx) */
+@keyframes wiz-pulsowanie { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.25); } }
+@keyframes wiz-obrot { to { transform: rotate(360deg); } }
+@keyframes wiz-przesuwanie { 0%, 100% { transform: translateX(-60px); } 50% { transform: translateX(60px); } }
+
 /* Podczas pracy w IDE chowamy nawigację serwisu: przykrywa ją panel egzaminu,
    ale bez tego dałoby się do niej dojść Tabem i wyjść z egzaminu na inną stronę. */
 body.ide-open aside,

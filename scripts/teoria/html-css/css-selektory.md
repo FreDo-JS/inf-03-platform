@@ -57,6 +57,8 @@ Z `box-sizing: border-box;` `width` obejmuje już padding i ramkę (div ma wtedy
 
 Skróty: `margin: 10px 20px;` — góra/dół 10, lewo/prawo 20; `margin: 1px 2px 3px 4px;` — góra, prawo, dół, lewo (zgodnie z ruchem wskazówek zegara); `margin: 0 auto;` — wyśrodkowanie bloku o ustalonej szerokości.
 
+![Pudełko z warstw: treść, padding, border i margin, z zaznaczonym tym, co obejmuje width przy content-box i border-box](#wizualizacja-model-pudelkowy)
+
 ## Przydatne właściwości
 
 `color`, `background-color`, `font-size`, `font-weight: bold`, `font-style: italic`, `text-align: center`, `text-decoration: none` (np. bez podkreślenia linku), `text-transform: uppercase`, `border-radius` (zaokrąglenie), `overflow: auto` (pasek przewijania, gdy treść się nie mieści).

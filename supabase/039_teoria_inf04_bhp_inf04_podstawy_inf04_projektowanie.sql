@@ -124,6 +124,8 @@ Nagłe zdarzenie wywołane **przyczyną zewnętrzną**, powodujące uraz lub śm
 | Nadgarstki | proste, w linii przedramienia | wygięte w górę lub na boki |
 | Głowa | prosto, wzrok lekko w dół | głowa wysunięta do przodu („szyja smartfonowa”) |
 
+![Sylwetka osoby przy biurku z siedmioma ponumerowanymi zasadami prawidłowej pozycji i wersja z typowymi błędami](#wizualizacja-pozycja-przy-komputerze)
+
 ## Krzesło
 
 Krzesło na stanowisku komputerowym powinno mieć:
@@ -1984,6 +1986,8 @@ Udostępniają kod źródłowy i pozwalają go używać, modyfikować i rozpowsz
 
 **Stabilność** — elementy o równych kluczach zachowują pierwotną kolejność. Ważne np. przy sortowaniu uczniów po ocenie, gdy wcześniej byli posortowani po nazwisku.
 
+![Animacja: słupki z liczbami porównywane i przestawiane krok po kroku w sortowaniu bąbelkowym, przez wybieranie, przez wstawianie i w quicksorcie](#wizualizacja-sortowanie-z-quicksort)
+
 ## Sortowanie bąbelkowe
 
 Porównuje **sąsiednie** elementy i zamienia je, jeśli są w złej kolejności. Po każdym przebiegu największy element „wypływa” na koniec jak bąbelek.
@@ -2509,6 +2513,8 @@ Szukamy 23 w [2, 5, 8, 12, 16, 23, 38, 56, 72, 91]:
 | 1 | 0 | 9 | 4 | 16 | 23 większe → w prawo |
 | 2 | 5 | 9 | 7 | 56 | 23 mniejsze → w lewo |
 | 3 | 5 | 6 | 5 | 23 | **znaleziono, indeks 5** |
+
+![Animacja: w każdym kroku wyszukiwania binarnego odpada połowa tablicy, a znaczniki lewy i prawy zbliżają się do szukanej liczby](#wizualizacja-wyszukiwanie-binarne-10)
 
 ### Wersja rekurencyjna
 

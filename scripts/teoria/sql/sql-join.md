@@ -12,6 +12,8 @@
 
 MySQL i MariaDB **nie mają** `FULL OUTER JOIN` — zastępuje się go sumą (`UNION`) złączenia lewego i prawego.
 
+![Animacja: wiersze tabel uczniowie i klasy łączone w pary przez INNER, LEFT i RIGHT JOIN, z NULL tam, gdzie brakuje pary](#wizualizacja-sql-join)
+
 ## Przykład
 
 Tabele: `klasy(id, nazwa)` i `uczniowie(id, imie, nazwisko, klasa_id)`.

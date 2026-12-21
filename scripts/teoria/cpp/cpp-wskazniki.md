@@ -22,6 +22,8 @@ cout << x;        // 100
 
 Gwiazdka ma dwa znaczenia: w **deklaracji** (`int *p`) tworzy wskaźnik, w **wyrażeniu** (`*p`) sięga po wartość.
 
+![Animacja: komórki pamięci zmiennych x i y oraz wskaźnik p, którego strzałka pokazuje, pod jaki adres prowadzi](#wizualizacja-wskazniki)
+
 ## Referencja
 
 ```cpp

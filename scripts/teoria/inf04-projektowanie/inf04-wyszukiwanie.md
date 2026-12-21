@@ -76,6 +76,8 @@ Szukamy 23 w [2, 5, 8, 12, 16, 23, 38, 56, 72, 91]:
 | 2 | 5 | 9 | 7 | 56 | 23 mniejsze → w lewo |
 | 3 | 5 | 6 | 5 | 23 | **znaleziono, indeks 5** |
 
+![Animacja: w każdym kroku wyszukiwania binarnego odpada połowa tablicy, a znaczniki lewy i prawy zbliżają się do szukanej liczby](#wizualizacja-wyszukiwanie-binarne-10)
+
 ### Wersja rekurencyjna
 
 ```csharp

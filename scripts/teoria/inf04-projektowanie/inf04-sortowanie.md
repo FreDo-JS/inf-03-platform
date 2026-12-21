@@ -16,6 +16,8 @@
 
 **Stabilność** — elementy o równych kluczach zachowują pierwotną kolejność. Ważne np. przy sortowaniu uczniów po ocenie, gdy wcześniej byli posortowani po nazwisku.
 
+![Animacja: słupki z liczbami porównywane i przestawiane krok po kroku w sortowaniu bąbelkowym, przez wybieranie, przez wstawianie i w quicksorcie](#wizualizacja-sortowanie-z-quicksort)
+
 ## Sortowanie bąbelkowe
 
 Porównuje **sąsiednie** elementy i zamienia je, jeśli są w złej kolejności. Po każdym przebiegu największy element „wypływa” na koniec jak bąbelek.

@@ -33,7 +33,7 @@ Tailwind 3.4 · Supabase (Postgres + Auth + Realtime) · Vercel.
 npm run dev         # predev kopiuje Monaco do public/monaco
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint .
-npm run test:sql    # 44 zestawy (~1440 asercji) na PGlite, offline, bez Supabase
+npm run test:sql    # 45 zestawów (~1440 asercji) na PGlite, offline, bez Supabase
 npm run vendor      # Monaco + paczka Reacta do public/ (robi to predev/prebuild)
 npm run build
 ```
@@ -60,11 +60,12 @@ CHECK-i i funkcje. **Każda zmiana w `supabase/*.sql` musi mieć pokrycie w `tes
 | `048_test_diagnostyczny.sql` | test diagnostyczny w zakładce **Teoria**: `diagnostic_tests` (pytania, klucz, dział/podtemat/wyjaśnienie przy pytaniu; tylko nauczyciel) i `diagnostic_attempts` (wynik z rozbiciem na działy; nauczyciel czyta i kasuje). Uczeń tylko przez `diagnostic_get` / `diagnostic_submit`, bez PIN-u; ocena w `diagnostic_grade` (logika z `submit_attempt`) |
 | `049_test_diagnostyczny_inf03.sql` | treść testu diagnostycznego INF.03 (60 pytań) — **plik generowany**: `node scripts/testy/diagnostyczny-inf03.mjs` (pisze też `docs/test-diagnostyczny-inf03.md`). Upsert — po zmianie pytań wgrywa się go ponownie |
 | `050_teoria_html_css_javascript.sql` | teoria do 13 podtematów działów `html-css` i `javascript` — plik generowany: `node scripts/teoria/generuj.mjs html-css,javascript 050` |
-| `052_schematy_blokowe_przyklady.sql` | dwa rysunki schematów blokowych (rozgałęzienie i pętla) w notatce `alg-schematy` — znaki ASCII w bloku ```text, bo notatki nie mają obrazków. Źródło to ten sam `.md` co w 035 (035 wygenerowane od nowa); 052 podmienia notatkę tylko, gdy w bazie jest dokładnie stara wersja (md5). **Plik generowany**: `node scripts/teoria/schematy-przyklady.mjs` |
+| `052_schematy_blokowe_przyklady.sql` | dwa rysunki schematów blokowych (rozgałęzienie i pętla) w notatce `alg-schematy` — znaki ASCII w bloku ```text, bo notatki nie przyjmują plików graficznych (od 062 są rysunki wbudowane w aplikację). Źródło to ten sam `.md` co w 035 (035 wygenerowane od nowa); 052 podmienia notatkę tylko, gdy w bazie jest dokładnie stara wersja (md5). **Plik generowany**: `node scripts/teoria/schematy-przyklady.mjs` |
 | `058_praktyka_obrazy.sql` | **obrazy w zadaniach praktycznych**: pliki png/jpg/gif/webp zapisane jako data URI (bez SVG), limit testów w zadaniu 60 → 80, obrazy zadania zablokowane jak `baza.sql` (uczeń ich nie odsyła i nie podmieni), poczekalnia ich nie wysyła. Po 058 **nie wgrywaj ponownie** starszych migracji z `practical_tests_valid` (026, 037, 053, 055) — cofają limit do 60; 055 sama odmówi. Szczegóły: `lib/practical/assets.ts` |
 | `059_praktyka_karta_produktu.sql` | zadanie „Karta produktu: telefon (HTML/CSS/JS)” — część HTML/CSS/JS arkusza INF.03-03-26.06-SG (czerwiec 2026), 90 min. **Każdy myślnik = 1 test = 1 pkt**, razem 73 (W1–W29, C1–C35, J1–J9), bez kryteriów ręcznych. Zdjęcia i zrzuty strony (`widok-*.webp`, przycisk „Pokaż stronę”) leżą w `scripts/praktyka/karta-produktu/`. Arkusz jest planszą: pierwsza linia `[arkusz-egzaminacyjny]`, zapis opisany w `lib/practical/sheet.ts`. **Plik generowany**: `node scripts/praktyka/karta-produktu.mjs`; wzorzec 73/73, start 1/73 (sprawdzone w przeglądarce na `runnerScript`) Generator dzieli długie linie na sąsiednie literały SQL (SQL Editor łamał linie powyżej ok. 10 tys. znaków w środku zdjęcia) — nie wracaj do jednej linii na plik; na końcu migracja sprawdza sumy md5 zdjęć. |
 | `060_praktyka_atlas_drzew.sql` | zadanie „Atlas drzew (HTML/CSS/JS)” — część HTML/CSS/JS arkusza INF.03-11-26.06-SG (czerwiec 2026), 90 min, 69 testów = 69 pkt (W1–W21, C1–C36, J1–J12). Skrypt jest w `<script>` na stronie, bo arkusz nie wymienia pliku .js, a zadanie dochodzi do limitu 15 plików; `iglaste.png` i `owocowe.png` celowo nie są dołączone (wystarczy odsyłacz). Zdjęcia: `scripts/praktyka/atlas-drzew/`. **Plik generowany**: `node scripts/praktyka/atlas-drzew.mjs` |
 | `061_praktyka_salon_rowerowy.sql` | zadanie „Salon rowerowy (HTML/CSS/JS)” — część HTML/CSS/JS arkusza INF.03-12-26.06-SG (czerwiec 2026), 90 min, 80 testów = 80 pkt (W1–W32, C1–C38, J1–J10), czyli równo limit testów. Ilustracja 4 w arkuszu CKE pokazuje wynik niezgodny ze wzorem z treści (20 zamiast 22 cali); testy i zrzut trzymają się wzoru. **Plik generowany**: `node scripts/praktyka/salon-rowerowy.mjs`. Wspólny zapis migracji i krótkie zapisy testów dla 059–061: `scripts/praktyka/arkusz-sql.mjs`. Szkic układu na planszy: `a \| b` to bloki obok siebie, `a / b` to bloki jeden pod drugim w tej samej kolumnie |
+| `062_wizualizacje_teorii.sql` | znaczniki 17 animacji i rysunków w 15 notatkach teorii (`![Opis](#wizualizacja-<id>)`). Tylko **dokłada** znacznik przed wskazanym nagłówkiem, więc poprawki nauczyciela zostają, a ponowne wgranie nic nie zmienia. Kolejność względem wdrożenia aplikacji dowolna: stara wersja pomija znacznik. Celowo bez `_teoria_` na początku nazwy (te pliki `tests/sql/teoria.mjs` odtwarza generatorem notatek). **Plik generowany**: `node scripts/teoria/wizualizacje.mjs` |
 | `051_praktyka_sklep_meblowy.sql` | zadanie „Sklep meblowy (HTML/CSS/JS)” — witryna z arkusza INF.03 z czerwca 2024 („Nasz zespół”) na motywie sklepu meblowego, 90 min. **Każdy myślnik arkusza = 1 pkt**: 54 testy + 2 kryteria (W7 układ, J9 nazewnictwo); myślniki z kilkoma właściwościami CSS rozbite na osobne. Numer myślnika (W1, C12, J3…) jest na początku nazwy testu. Selektory testów celowo nie zależą od znaczników bloków (`main h2`, `blockquote:nth-of-type(n)`, `:has(> blockquote)`), żeby `<div>` zamiast `<section>` kosztował tylko W6/W10. **Plik generowany**: `node scripts/praktyka/sklep-meblowy.mjs`; wzorzec 54/54, start 1/54 (sprawdzone w Firefoksie na `runnerScript`) |
 | `047_praktyka_zero_jedynkowo.sql` | ocena zero-jedynkowa: **każdy test i kryterium = 1 pkt** (spełnia / nie spełnia). Przelicza stare oceny prac (automat i korekta: zaliczony = 1; kryterium: ≥ połowa punktów = 1), ustawia 1 pkt w zadaniach, liczy procenty od nowa; wyzwalacz `practical_tasks_points_one` ustawia 1 pkt przy każdym zapisie zadania (dlatego ponowne wgranie 007/017/027/038 z wagami się nie wywraca) |
 | `046_praktyka_ocena_kolezenska.sql` | ocenianie koleżeńskie w praktyce: `practical_sessions.peer_review`, tabela `practical_peer_reviews` (tylko nauczyciel), `practical_peer_state` / `practical_peer_submit` dla ucznia (token podejścia). Ocena nie wpływa na wynik; szczegóły w sekcji „Praktyka: ocenianie koleżeńskie” |
@@ -374,7 +375,8 @@ zapisujemy tylko jako skrót.
 Podtemat może mieć własne opracowanie zamiast (albo obok) linków: `subtopic_notes` (033). Na mapie
 przy takim podtemacie jest chip **Teoria**; okno (`components/roadmap/TheoryModal.tsx`) pobiera treść
 dopiero po kliknięciu — mapa ładuje same identyfikatory (`loadNoteIds` w `compat.ts`, brak tabeli = brak
-teorii, strona działa dalej). Markdown bez surowego HTML-a, linki przez `safeLinkUrl`, bez obrazków.
+teorii, strona działa dalej). Markdown bez surowego HTML-a, linki przez `safeLinkUrl`, bez plików graficznych;
+rysunki i animacje są wbudowane w aplikację (niżej).
 
 Treści pisze się w `scripts/teoria/<dział>/<id-podtematu>.md` i generuje migrację:
 `node scripts/teoria/generuj.mjs <dział> <numer>`. Każda notatka ma ten sam układ: **W skrócie** →
@@ -387,6 +389,22 @@ układ notatek i brak surowego HTML-a poza blokami kodu. Gotowe działy: `podsta
 numerem migracji, kilka działów naraz rozdzielasz przecinkiem. Nazwy plików `.md` muszą być identyfikatorami
 podtematów; `node scripts/teoria/lista-inf04.mjs` wypisuje działy i podtematy INF.04 po wszystkich migracjach
 (PGlite) i zaznacza, które mają już plik z teorią — przydaje się, gdy do mapy dojdą nowe podtematy. Nie zmieniaj już wgranych plików inaczej niż przez generator.
+
+### Animacje i rysunki w teorii (062)
+
+Notatka zawiera sam znacznik w osobnym akapicie: `![Opis](#wizualizacja-<id>)`. `TheoryMarkdown` zamienia go na komponent
+z `components/teoria/wizualizacje/` (nic nie jest pobierane z zewnątrz, działa bez internetu); nieznany identyfikator
+i zwykły obrazek nie pokazują nic. Kroki animacji liczą czyste funkcje w `lib/teoria/kroki.ts` (testy: `tests/js/teoria-wizualizacje.test.mjs`).
+
+Nowa wizualizacja: identyfikator w `lib/teoria/wizualizacje.ts` → komponent i wpis w `index.tsx` (`dynamic` z opcjami
+wpisanymi wprost w każdym wywołaniu, inaczej build się wywraca) → znacznik w `.md`, tuż przed
+nagłówkiem → `node scripts/teoria/wizualizacje.mjs` (sam znajduje znaczniki w `.md`; 062 można wgrać ponownie, dołoży
+tylko brakujące) → generator działu od nowa. Zasady:
+
+- przyciski odtwórz / pauza / krok z `wspolne.tsx`; przy ograniczonym ruchu w systemie (`useMniejRuchu`) bez ruchu;
+- stała wysokość między krokami, żeby tekst pod spodem nie skakał; szerokość 375 px bez przewijania w bok;
+- w środku bez `<p>`, `<code>`, `<ul>` i `<table>`, bo style `prose` są silniejsze od klas Tailwinda;
+- `KOMPONENTY_MD` w `TheoryModal.tsx` musi zostać stałą modułu, inaczej każde odświeżenie okna zeruje animację.
 
 ## Pytania z lukami w kodzie
 

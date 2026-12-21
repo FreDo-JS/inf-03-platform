@@ -30,6 +30,8 @@ zwróć −1
 
 Złożoność **O(log n)**: dla miliona elementów najwyżej ok. 20 porównań (2²⁰ ≈ 1 mln).
 
+![Animacja: w każdym kroku wyszukiwania binarnego odpada połowa tablicy, a znaczniki lewy i prawy zbliżają się do szukanej liczby](#wizualizacja-wyszukiwanie-binarne)
+
 ## Porównanie
 
 | | Liniowe | Binarne |

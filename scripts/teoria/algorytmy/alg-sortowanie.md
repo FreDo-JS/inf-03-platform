@@ -1,5 +1,7 @@
 **W skrócie:** sortowanie układa elementy w kolejności. Trzy proste algorytmy — **bąbelkowe, przez wybór i przez wstawianie** — mają złożoność **O(n²)**: są łatwe do zrozumienia, ale wolne dla dużych danych. W prawdziwych programach używa się gotowych funkcji (np. `sort`), które działają w O(n log n).
 
+![Animacja: słupki z liczbami porównywane i przestawiane krok po kroku w sortowaniu bąbelkowym, przez wybór i przez wstawianie](#wizualizacja-sortowanie)
+
 ## Sortowanie bąbelkowe
 
 Porównuje **sąsiadów** i zamienia ich, gdy są w złej kolejności. Po każdym przejściu największy element „wypływa” na koniec.

@@ -68,6 +68,8 @@ Działa sama, bez zdarzenia, może się powtarzać:
 
 Zapis skrócony: `animation: nazwa czas funkcja-czasu liczba-powtórzeń;` (`infinite` = bez końca).
 
+![Działające przykłady: przycisk z transition i bez, logo z @keyframes oraz porównanie funkcji czasu](#wizualizacja-animacje-css)
+
 ## Co animować, żeby było płynnie
 
 Najlepiej **`transform`** (przesunięcie, obrót, skala) i **`opacity`** — przeglądarka liczy je wydajnie. Animowanie `width`, `top` czy `margin` potrafi „szarpać”.
@@ -114,6 +116,8 @@ HSL ułatwia budowanie palety: ten sam odcień, różne jasności → spójny ze
 - **Dopełniająca** — barwy naprzeciw siebie (niebieski i pomarańczowy); mocny kontrast, dobra na akcent.
 - **Triada** — trzy barwy co 120°.
 
+![Cztery koła barw z zaznaczoną harmonią monochromatyczną, analogiczną, dopełniającą i triadą](#wizualizacja-kolo-barw)
+
 ## Zasada 60-30-10
 
 - **60%** — kolor dominujący (zwykle tło, neutralny),
@@ -131,6 +135,8 @@ HSL ułatwia budowanie palety: ten sam odcień, różne jasności → spójny ze
 Szary tekst na szarym tle prawie zawsze nie przechodzi. Sprawdzisz to w narzędziach deweloperskich przeglądarki albo w kalkulatorze kontrastu WebAIM.
 
 **Kolor nie może być jedyną informacją**: pole z błędem oznacz na czerwono *i* komunikatem tekstowym — osoby z daltonizmem mogą czerwieni nie odróżnić.
+
+![Próbki tekstu na różnych tłach z podanym kontrastem i informacją, czy przechodzą poziom AA](#wizualizacja-kontrast-tekstu)
 
 ## Zmienne CSS — jedna paleta dla całej strony
 
@@ -750,6 +756,8 @@ Pętlę poznasz po strzałce, która **wraca w górę** — tu z bloku `suma <- 
 **Odpowiedzi:** 1. Równoległobokiem. 2. Dwie (TAK i NIE). 3. 10.$t0$),
   ($t0$alg-sortowanie$t0$, $t0$**W skrócie:** sortowanie układa elementy w kolejności. Trzy proste algorytmy — **bąbelkowe, przez wybór i przez wstawianie** — mają złożoność **O(n²)**: są łatwe do zrozumienia, ale wolne dla dużych danych. W prawdziwych programach używa się gotowych funkcji (np. `sort`), które działają w O(n log n).
 
+![Animacja: słupki z liczbami porównywane i przestawiane krok po kroku w sortowaniu bąbelkowym, przez wybór i przez wstawianie](#wizualizacja-sortowanie)
+
 ## Sortowanie bąbelkowe
 
 Porównuje **sąsiadów** i zamienia ich, gdy są w złej kolejności. Po każdym przejściu największy element „wypływa” na koniec.
@@ -927,6 +935,8 @@ zwróć −1
 3. lewy 4, prawy 4 → środek 4 (23) — **znaleziono** po 3 krokach.
 
 Złożoność **O(log n)**: dla miliona elementów najwyżej ok. 20 porównań (2²⁰ ≈ 1 mln).
+
+![Animacja: w każdym kroku wyszukiwania binarnego odpada połowa tablicy, a znaczniki lewy i prawy zbliżają się do szukanej liczby](#wizualizacja-wyszukiwanie-binarne)
 
 ## Porównanie
 
@@ -1715,6 +1725,8 @@ cout << x;        // 100
 | `nullptr` | wskaźnik „na nic” — przed użyciem trzeba to sprawdzić |
 
 Gwiazdka ma dwa znaczenia: w **deklaracji** (`int *p`) tworzy wskaźnik, w **wyrażeniu** (`*p`) sięga po wartość.
+
+![Animacja: komórki pamięci zmiennych x i y oraz wskaźnik p, którego strzałka pokazuje, pod jaki adres prowadzi](#wizualizacja-wskazniki)
 
 ## Referencja
 

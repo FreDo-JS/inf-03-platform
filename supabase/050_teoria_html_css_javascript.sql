@@ -148,6 +148,8 @@ Z `box-sizing: border-box;` `width` obejmuje już padding i ramkę (div ma wtedy
 
 Skróty: `margin: 10px 20px;` — góra/dół 10, lewo/prawo 20; `margin: 1px 2px 3px 4px;` — góra, prawo, dół, lewo (zgodnie z ruchem wskazówek zegara); `margin: 0 auto;` — wyśrodkowanie bloku o ustalonej szerokości.
 
+![Pudełko z warstw: treść, padding, border i margin, z zaznaczonym tym, co obejmuje width przy content-box i border-box](#wizualizacja-model-pudelkowy)
+
 ## Przydatne właściwości
 
 `color`, `background-color`, `font-size`, `font-weight: bold`, `font-style: italic`, `text-align: center`, `text-decoration: none` (np. bez podkreślenia linku), `text-transform: uppercase`, `border-radius` (zaokrąglenie), `overflow: auto` (pasek przewijania, gdy treść się nie mieści).
@@ -191,6 +193,8 @@ Skróty: `margin: 10px 20px;` — góra/dół 10, lewo/prawo 20; `margin: 1px 2p
 
 Zapamiętaj: `justify-content` — oś główna (przy `row`: poziomo), `align-items` — oś poprzeczna (przy `row`: pionowo).
 
+![Trzy pudełka w kontenerze flex, które przestawiają się po zmianie flex-direction, justify-content i align-items](#wizualizacja-css-flexbox)
+
 ## Grid
 
 ```css
@@ -224,6 +228,8 @@ Jednostka `fr` to część wolnej przestrzeni. `repeat(3, 1fr)` = trzy równe ko
 | `sticky` | zwykłe, dopóki nie dojdzie do krawędzi przy przewijaniu, potem przyklejone |
 
 Przesunięcie ustawiasz `top`, `right`, `bottom`, `left`, a kolejność nakładania — `z-index`.
+
+![Mini-strona do przewijania z pudełkiem, które zachowuje się inaczej przy każdej wartości position](#wizualizacja-css-position)
 
 ## Overflow — treść, która się nie mieści
 

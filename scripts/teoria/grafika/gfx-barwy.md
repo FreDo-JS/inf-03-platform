@@ -14,6 +14,8 @@ Barwy RGB wyświetlone na ekranie mogą wyjść w druku **inaczej** (ciemniej, m
 
 GIMP pracuje w RGB lub skali szarości; zmiana: **Obraz → Tryb**. Do profesjonalnego przygotowania druku w CMYK zwykle używa się innych programów lub wtyczek.
 
+![Nachodzące na siebie koła: światło RGB daje w środku biel, farby CMY dają w środku czerń](#wizualizacja-barwy-rgb-cmyk)
+
 ## Głębia kolorów
 
 | Bity na piksel | Liczba kolorów | Gdzie |

@@ -42,6 +42,8 @@ Działa sama, bez zdarzenia, może się powtarzać:
 
 Zapis skrócony: `animation: nazwa czas funkcja-czasu liczba-powtórzeń;` (`infinite` = bez końca).
 
+![Działające przykłady: przycisk z transition i bez, logo z @keyframes oraz porównanie funkcji czasu](#wizualizacja-animacje-css)
+
 ## Co animować, żeby było płynnie
 
 Najlepiej **`transform`** (przesunięcie, obrót, skala) i **`opacity`** — przeglądarka liczy je wydajnie. Animowanie `width`, `top` czy `margin` potrafi „szarpać”.

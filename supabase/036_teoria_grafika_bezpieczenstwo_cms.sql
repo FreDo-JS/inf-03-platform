@@ -39,6 +39,8 @@ Barwy RGB wyświetlone na ekranie mogą wyjść w druku **inaczej** (ciemniej, m
 
 GIMP pracuje w RGB lub skali szarości; zmiana: **Obraz → Tryb**. Do profesjonalnego przygotowania druku w CMYK zwykle używa się innych programów lub wtyczek.
 
+![Nachodzące na siebie koła: światło RGB daje w środku biel, farby CMY dają w środku czerń](#wizualizacja-barwy-rgb-cmyk)
+
 ## Głębia kolorów
 
 | Bity na piksel | Liczba kolorów | Gdzie |
@@ -284,6 +286,8 @@ Czyli: **autor, tytuł, licencja (z linkiem), źródło**, a jeśli zmieniałeś
 ## Jak to rozumieć
 
 Rastrowe logo 200×200 px na billboardzie trzeba by rozciągnąć wielokrotnie — piksele zrobią się widoczne jak klocki. To samo logo w SVG wydrukuje się ostro w każdym rozmiarze, bo komputer od nowa przelicza kształty.
+
+![To samo logo jako raster i jako wektor: po powiększeniu w rastrze widać piksele, a wektor zostaje ostry](#wizualizacja-raster-wektor)
 
 ## Rasteryzacja i wektoryzacja
 

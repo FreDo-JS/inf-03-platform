@@ -15,6 +15,8 @@
 | **Pierścień** | każde urządzenie połączone z dwoma sąsiadami | dane krążą w jednym kierunku |
 | **Siatka** | wiele połączeń między urządzeniami | odporna na awarie, droga — tak działa szkielet internetu |
 
+![Schematy topologii: gwiazda, magistrala, pierścień i siatka, z pokazaniem skutków przerwania jednego kabla](#wizualizacja-topologie-sieci)
+
 ## Model TCP/IP (4 warstwy)
 
 | Warstwa | Za co odpowiada | Przykładowe protokoły |

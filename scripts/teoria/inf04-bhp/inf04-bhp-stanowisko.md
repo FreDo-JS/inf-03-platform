@@ -12,6 +12,8 @@
 | Nadgarstki | proste, w linii przedramienia | wygięte w górę lub na boki |
 | Głowa | prosto, wzrok lekko w dół | głowa wysunięta do przodu („szyja smartfonowa”) |
 
+![Sylwetka osoby przy biurku z siedmioma ponumerowanymi zasadami prawidłowej pozycji i wersja z typowymi błędami](#wizualizacja-pozycja-przy-komputerze)
+
 ## Krzesło
 
 Krzesło na stanowisku komputerowym powinno mieć:
