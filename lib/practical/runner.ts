@@ -8,6 +8,7 @@
 // i limitem czasu.
 
 import { prepareReactProject } from "@/lib/practical/jsx";
+import { withTaskAssets } from "@/lib/practical/assets";
 import { getPhpExecutor } from "@/lib/practical/phpExecutor";
 import { enforceTaskSchemaFiles, runPhpAutoTest } from "@/lib/practical/phpTests";
 import { SANDBOX_URL, buildPreviewDocument, hasRawHtmlDoctype, writeToSandbox } from "@/lib/practical/preview";
@@ -219,13 +220,15 @@ export type RunProgress = { done: number; total: number; current: string };
 
 /** Uruchamia komplet testów po kolei i zwraca wyniki z punktacją. */
 export async function runAutoTests(
-  files: readonly ProjectFile[],
+  studentFiles: readonly ProjectFile[],
   tests: readonly AutoTest[],
   onProgress?: (p: RunProgress) => void,
   runtime: PracticalRuntime = "html",
   taskFiles?: readonly ProjectFile[],
 ): Promise<AutoResult[]> {
   const results: AutoResult[] = [];
+  // Obrazy zawsze z zadania — podmieniony obraz w zapisanej pracy nie wpłynie na wynik.
+  const files = withTaskAssets(studentFiles, taskFiles);
 
   // Izolacja między kolejnymi pracami w sprawdzaniu zbiorczym:
   // dla zadań PHP zawsze startujemy na świeżym Web Workerze PHP-WASM.

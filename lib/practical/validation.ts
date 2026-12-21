@@ -2,6 +2,7 @@
 // To tylko szybki feedback — właściwą walidację robią funkcje w bazie
 // (supabase/006_practical.sql), bo przeglądarce nie ufamy.
 
+import { isImageFile, isValidImageContent } from "@/lib/practical/assets";
 import type { Result } from "@/lib/validation";
 import { AUTO_TEST_TYPES, type AutoTest, type AutoTestType, type ManualCriterion, type ProjectFile } from "@/types/practical";
 
@@ -19,12 +20,13 @@ export const PRACTICAL_LIMITS = {
   points: { min: 0, max: 100 },
   viewport: { min: 280, max: 2000 },
   criteria: { max: 30 },
-  tests: { max: 60 },
+  tests: { max: 80 }, // 80 od migracji 058 (arkusz rozpisany po jednym wymaganiu na punkt)
   pasteLog: 200, // od tylu znaków wklejenie trafia do dziennika
 } as const;
 
-// jsx doszło z migracją 037 (React), sql z 053 (SQL), php z 055 (PHP) — wzorzec jak w SQL-u
-const FILE_NAME_RE = /^[A-Za-z0-9_-]{1,40}\.(html|css|js|jsx|php|sql|txt)$/;
+// jsx doszło z migracją 037 (React), sql z 053 (SQL), php z 055 (PHP),
+// obrazy z 058 — wzorzec jak w SQL-u
+const FILE_NAME_RE = /^[A-Za-z0-9_-]{1,40}\.(html|css|js|jsx|php|sql|txt|png|jpg|jpeg|gif|webp)$/;
 // te same znaki co practical_clean_name() w SQL
 const NAME_RE = /^[\p{L}][\p{L} '-]*$/u;
 
@@ -50,6 +52,9 @@ export function validateFiles(files: readonly ProjectFile[]): Result<ProjectFile
     names.add(f.name);
     const size = new Blob([f.content]).size;
     if (size > PRACTICAL_LIMITS.fileContent.max) return { ok: false, error: `Plik ${f.name} przekracza 200 KB.` };
+    if (isImageFile(f) && !isValidImageContent(f.content)) {
+      return { ok: false, error: `Plik ${f.name} nie zawiera poprawnego obrazu.` };
+    }
     total += size;
   }
   if (total > PRACTICAL_LIMITS.filesTotal.max) return { ok: false, error: "Projekt przekracza 1 MB." };

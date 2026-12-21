@@ -20,7 +20,7 @@ const BY_MESSAGE: Record<string, string> = {
   invalid_class: "Wybierz swoją klasę z listy.",
   rate_limited: "Za dużo podejść w krótkim czasie. Odczekaj minutę i spróbuj ponownie.",
   // utwardzenie praktyki (057)
-  locked_file_modified: "Plik bazy startowej (baza.sql) jest tylko do odczytu i nie można go zmienić.",
+  locked_file_modified: "Ten plik zadania (baza.sql albo obraz) jest tylko do odczytu i nie można go zmienić.",
   tab_switch_limit: "Przekroczono limit zmian kart — praca została zablokowana.",
   session_not_active: "Sesja nie jest aktywna.",
   already_submitted: "Praca została już oddana.",

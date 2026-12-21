@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CodeEditor, languageForFile } from "@/components/practical/CodeEditor";
+import { ImageFileView } from "@/components/practical/ImageFileView";
 import { PreviewPane } from "@/components/practical/PreviewPane";
 import { TaskSheet } from "@/components/practical/TaskSheet";
+import { isImageFile, isPreviewImageName, previewImages } from "@/lib/practical/assets";
 import { formatClock } from "@/lib/tests";
 import type { AttemptState, ProjectFile } from "@/types/practical";
 import { FlaskConical, RotateCcw, User, X } from "lucide-react";
@@ -76,6 +78,10 @@ export function IdeWorkspace({
   useEffect(() => {
     if (files.length > 0 && !files.some((f) => f.name === activeFile)) setActiveFile(files[0]?.name ?? "");
   }, [files, activeFile]);
+
+  // zrzuty gotowej strony („widok…”) pokazuje przycisk w arkuszu, nie zakładka pliku
+  const tabs = useMemo(() => files.filter((f) => !isPreviewImageName(f.name)), [files]);
+  const pageViews = useMemo(() => previewImages(state.task.files), [state.task.files]);
 
   const current = useMemo(() => files.find((f) => f.name === activeFile), [files, activeFile]);
   const isSqlSeedFile = (name: string) =>
@@ -153,18 +159,18 @@ export function IdeWorkspace({
         {leftTab === "tests" ? (
           practice.panel
         ) : (
-          <TaskSheet text={state.task.content_md} title={state.task.title} summary={state.task.summary} />
+          <TaskSheet text={state.task.content_md} title={state.task.title} summary={state.task.summary} pageViews={pageViews} />
         )}
       </div>
     </div>
   ) : (
-    <TaskSheet text={state.task.content_md} title={state.task.title} summary={state.task.summary} />
+    <TaskSheet text={state.task.content_md} title={state.task.title} summary={state.task.summary} pageViews={pageViews} />
   );
 
   const editorPanel = (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-white/[0.07] bg-panel/60 px-2 py-1.5">
-        {files.map((f) => (
+        {tabs.map((f) => (
           <button
             key={f.name}
             type="button"
@@ -175,11 +181,14 @@ export function IdeWorkspace({
           >
             {f.name}
             {isSqlSeedFile(f.name) && <span className="ml-1.5 text-[10px] opacity-65">(podgląd)</span>}
+            {isImageFile(f) && <span className="ml-1.5 text-[10px] opacity-65">(obraz)</span>}
           </button>
         ))}
       </div>
       <div className="min-h-0 flex-1">
-        {current ? (
+        {current && isImageFile(current) ? (
+          <ImageFileView file={current} />
+        ) : current ? (
           <CodeEditor
             key={current.name}
             value={current.content}

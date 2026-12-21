@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { CodeEditor, languageForFile } from "@/components/practical/CodeEditor";
+import { ImageFileView } from "@/components/practical/ImageFileView";
+import { isImageFile, isPreviewImageName } from "@/lib/practical/assets";
 import type { ProjectFile } from "@/types/practical";
 
 /**
@@ -9,7 +11,9 @@ import type { ProjectFile } from "@/types/practical";
  * Kodu ucznia nigdy nie wstawiamy do DOM aplikacji; uruchamia się on jedynie
  * w sandboxowanym iframe podglądu.
  */
-export function StudentFilesViewer({ files, height = 420 }: { files: ProjectFile[]; height?: number }) {
+export function StudentFilesViewer({ files: allFiles, height = 420 }: { files: ProjectFile[]; height?: number }) {
+  // zrzuty wzorcowej strony nie są częścią pracy ucznia
+  const files = allFiles.filter((f) => !isPreviewImageName(f.name));
   const [active, setActive] = useState(files[0]?.name ?? "");
   const current = files.find((f) => f.name === active) ?? files[0];
 
@@ -32,9 +36,12 @@ export function StudentFilesViewer({ files, height = 420 }: { files: ProjectFile
         ))}
       </div>
       <div style={{ height }}>
-        {current && (
-          <CodeEditor key={current.name} value={current.content} language={languageForFile(current.name)} readOnly />
-        )}
+        {current &&
+          (isImageFile(current) ? (
+            <ImageFileView file={current} />
+          ) : (
+            <CodeEditor key={current.name} value={current.content} language={languageForFile(current.name)} readOnly />
+          ))}
       </div>
     </div>
   );

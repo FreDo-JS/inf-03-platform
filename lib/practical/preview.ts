@@ -8,6 +8,7 @@
 // Przed wstawieniem podmieniamy odwołania do plików projektu na treść inline,
 // bo iframe nie ma serwera, z którego mógłby pobrać styl.css czy skrypt.js.
 
+import { assetMap, assetNameFromUrl, assetRuntimeScript, isImageFileName, rewriteCssAssetUrls } from "@/lib/practical/assets";
 import type { ProjectFile } from "@/types/practical";
 
 export type PreviewMessage =
@@ -91,11 +92,11 @@ export function writeToSandbox(
 }
 
 /** Skrypt mostka wstrzykiwany jako PIERWSZY element <head> — przed kodem ucznia. */
-function bridgeScript(frameId: string, enableFormBridge: boolean, currentPage: string): string {
+function bridgeScript(frameId: string, enableFormBridge: boolean, currentPage: string, assetScript = ""): string {
   return `
 (function () {
   var cs = document.currentScript;
-  if (cs && cs.parentNode) cs.parentNode.removeChild(cs);
+  if (cs && cs.parentNode) cs.parentNode.removeChild(cs);${assetScript}
   var FRAME_ID = ${JSON.stringify(frameId)};
   var FORM_BRIDGE = ${JSON.stringify(enableFormBridge)};
   var CURRENT_PAGE = ${JSON.stringify(currentPage)};
@@ -266,27 +267,51 @@ export function buildPreviewDocument(
     link.replaceWith(style);
   });
 
-  // Uciekamy </style> także w osadzonych znacznikach <style> ucznia
+  // Obrazy zadania (telefon1.webp…) → treść data URI z parametrem name=<plik>
+  const assets = assetMap(files);
+
+  // Uciekamy </style> także w osadzonych znacznikach <style> ucznia; url(obraz) → data URI
   doc.querySelectorAll("style").forEach((style) => {
     if (style.textContent) {
-      style.textContent = escapeStyleContent(style.textContent);
+      style.textContent = escapeStyleContent(rewriteCssAssetUrls(style.textContent, assets));
     }
   });
+
+  if (assets.size > 0) {
+    doc.querySelectorAll("[style]").forEach((el) => {
+      const css = el.getAttribute("style") ?? "";
+      const next = rewriteCssAssetUrls(css, assets);
+      if (next !== css) el.setAttribute("style", next);
+    });
+    doc.querySelectorAll("img[src], source[src], input[src]").forEach((el) => {
+      const name = assetNameFromUrl(el.getAttribute("src") ?? "");
+      const uri = name ? assets.get(name) : undefined;
+      if (uri) el.setAttribute("src", uri);
+    });
+    doc.querySelectorAll("video[poster]").forEach((el) => {
+      const name = assetNameFromUrl(el.getAttribute("poster") ?? "");
+      const uri = name ? assets.get(name) : undefined;
+      if (uri) el.setAttribute("poster", uri);
+    });
+  }
 
   let strictCspNonce: string | null = null;
 
   if (options.disableStudentScripts === true) {
     // Sprawdzanie testów strukturalnych bez JS ucznia:
     // 1. usuwamy <script>, zagnieżdżone ramki, obiekty i osadzenia,
-    // 2. czyścimy wszystkie atrybuty zdarzeń on* oraz niebezpieczne URL-e (javascript:, vbscript:, data:text/html),
+    // 2. opróżniamy wszystkie atrybuty zdarzeń on* (kod znika, ale sam atrybut zostaje, żeby test
+    //    „element ma onclick” dalej działał) i usuwamy niebezpieczne URL-e (javascript:, vbscript:, data:text/html),
     // 3. nakładamy <meta http-equiv="Content-Security-Policy"> z losowym nonce wyłącznie dla naszego skryptu.
     doc.querySelectorAll("script, iframe, object, embed, applet").forEach((el) => el.remove());
     doc.querySelectorAll("*").forEach((el) => {
       const attrs = Array.from(el.attributes);
       for (const attr of attrs) {
         const lower = attr.name.toLowerCase();
-        if (lower.startsWith("on") || lower === "srcdoc") {
+        if (lower === "srcdoc" || (lower.startsWith("on") && attr.value.trim() === "")) {
           el.removeAttribute(attr.name);
+        } else if (lower.startsWith("on")) {
+          el.setAttribute(attr.name, "");
         } else if (URL_ATTRS.has(lower) && isDangerousUrl(attr.value)) {
           el.removeAttribute(attr.name);
         }
@@ -331,7 +356,7 @@ export function buildPreviewDocument(
     }
     const { pathName, query } = splitHrefQuery(href);
     const target = pathName === "" && query !== "" ? page : pathName;
-    if (byName(files, target)) {
+    if (byName(files, target) && !isImageFileName(target)) {
       a.setAttribute("data-inf03-page", target);
       if (query) a.setAttribute("data-inf03-query", query);
       a.setAttribute("href", "#");
@@ -365,7 +390,7 @@ export function buildPreviewDocument(
   if (!doc.head) doc.documentElement.prepend(head);
 
   const wstepne = [
-    bridgeScript(options.frameId, options.enableFormBridge === true, page),
+    bridgeScript(options.frameId, options.enableFormBridge === true, page, assetRuntimeScript(assets)),
     options.extraScript,
     options.preludeScript,
   ]
@@ -418,4 +443,9 @@ export function isPreviewMessage(
 /** Strony, które da się wyświetlić w podglądzie (.html oraz .php). */
 export function previewablePages(files: readonly ProjectFile[]): string[] {
   return files.filter((f) => f.name.endsWith(".html") || f.name.endsWith(".php")).map((f) => f.name);
+}
+
+/** Pliki, które uczeń edytuje w edytorze kodu (obrazy pokazujemy osobno). */
+export function editableFiles(files: readonly ProjectFile[]): ProjectFile[] {
+  return files.filter((f) => !isImageFileName(f.name));
 }

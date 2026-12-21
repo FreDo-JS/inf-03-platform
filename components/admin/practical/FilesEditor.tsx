@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CodeEditor, languageForFile } from "@/components/practical/CodeEditor";
+import { ImageFileView } from "@/components/practical/ImageFileView";
+import { imageMimeForName, isImageFile, isImageFileName, isValidImageContent } from "@/lib/practical/assets";
 import { isProjectFileName } from "@/lib/practical/validation";
 import type { ProjectFile } from "@/types/practical";
 import { X } from "lucide-react";
@@ -22,8 +24,37 @@ export function FilesEditor({ files, onChange, label, hint, height = 260 }: Prop
 
   const current = files.find((f) => f.name === active) ?? files[0];
 
+  const imageInput = useRef<HTMLInputElement>(null);
+
+  // obraz z dysku nauczyciela: zostaje w zadaniu jako tekst (data URI)
+  const addImage = (file: File) => {
+    const mime = imageMimeForName(file.name);
+    if (!isProjectFileName(file.name) || !mime) {
+      setError("Obraz: png, jpg, gif albo webp, a w nazwie tylko litery bez polskich znaków, cyfry, _ i -.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => setError("Nie udało się odczytać obrazu.");
+    reader.onload = () => {
+      const raw = String(reader.result ?? "");
+      const content = `data:${mime};base64,${raw.slice(raw.indexOf(",") + 1)}`;
+      if (!isValidImageContent(content)) {
+        setError("Obraz jest pusty albo za duży (maks. ok. 145 KB). Zmniejsz go i spróbuj ponownie.");
+        return;
+      }
+      onChange([...files.filter((f) => f.name !== file.name), { name: file.name, content }]);
+      setActive(file.name);
+      setError(null);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const addFile = () => {
     const name = newName.trim();
+    if (isImageFileName(name)) {
+      setError("Obraz dodasz przyciskiem „+ obraz” — trzeba wskazać plik z dysku.");
+      return;
+    }
     if (!isProjectFileName(name)) {
       setError("Nazwa: litery, cyfry, _ lub -, rozszerzenie .html, .css, .js, .jsx, .php, .sql albo .txt");
       return;
@@ -73,6 +104,26 @@ export function FilesEditor({ files, onChange, label, hint, height = 260 }: Prop
           <button type="button" className="btn-ghost btn-sm" onClick={addFile}>
             + plik
           </button>
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            onClick={() => imageInput.current?.click()}
+            title="Nazwa zaczynająca się od „widok” trafi pod przycisk „Pokaż stronę” w arkuszu"
+          >
+            + obraz
+          </button>
+          <input
+            ref={imageInput}
+            type="file"
+            className="hidden"
+            accept=".png,.jpg,.jpeg,.gif,.webp"
+            aria-label={`Obraz z dysku (${label})`}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) addImage(file);
+              e.target.value = "";
+            }}
+          />
         </div>
       </div>
       {error && <p className="field-error">{error}</p>}
@@ -105,7 +156,8 @@ export function FilesEditor({ files, onChange, label, hint, height = 260 }: Prop
             ))}
           </div>
           <div className="mt-2 overflow-hidden rounded-xl border border-line" style={{ height }}>
-            {current && (
+            {current && isImageFile(current) && <ImageFileView file={current} />}
+            {current && !isImageFile(current) && (
               <CodeEditor
                 key={current.name}
                 value={current.content}

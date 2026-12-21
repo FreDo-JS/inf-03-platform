@@ -112,9 +112,19 @@ await db.exec(`
   insert into auth.users values ('11111111-1111-1111-1111-111111111111', 'szef@szkola.pl', now());
 `);
 
+const ileZadan = async () => (await db.query(`select count(*)::int n from practical_tasks`)).rows[0].n;
+const powtorka = { przed: null, po: null };
 const numerowane = readdirSync(root).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
 for (const f of ["schema.sql", numerowane[0], "seed.sql", ...numerowane.slice(1)]) {
   await db.exec(f === "schema.sql" ? read(f).replace("create extension if not exists pgcrypto;", "") : read(f));
+  // Idempotencję 055 + 056 sprawdzamy od razu po nich: późniejsza 058 podnosi limit
+  // testów w zadaniu, więc na pełnej bazie 055 ma się zatrzymać (patrz koniec pliku).
+  if (f.startsWith("056_")) {
+    powtorka.przed = await ileZadan();
+    await db.exec(read("055_praktyka_php.sql"));
+    await db.exec(read(f));
+    powtorka.po = await ileZadan();
+  }
 }
 
 let pass = 0, fail = 0;
@@ -333,11 +343,13 @@ $db->close();
 
 console.log("\n== IDEMPOTENCJA ==");
 {
-  const przed = (await jeden(`select count(*)::int n from practical_tasks`)).n;
-  await db.exec(read("055_praktyka_php.sql"));
-  await db.exec(read("056_praktyka_php_zadanie.sql"));
-  const po = (await jeden(`select count(*)::int n from practical_tasks`)).n;
-  ok("ponowne uruchomienie 055 + 056 nie dubluje zadania", przed === po, `${przed} → ${po}`);
+  ok("ponowne uruchomienie 055 + 056 nie dubluje zadania",
+    powtorka.przed !== null && powtorka.przed === powtorka.po, `${powtorka.przed} → ${powtorka.po}`);
+
+  // Na pełnej bazie stara 055 cofnęłaby limit testów z 058 — ma odmówić i niczego nie zmienić.
+  await err("stara 055 na nowszej bazie zatrzymuje się", () => db.exec(read("055_praktyka_php.sql")), "Migracja 055");
+  const wazne = await jeden(`select bool_and(public.practical_tests_valid(auto_tests)) v from practical_tasks`);
+  ok("po odmowie wszystkie zadania nadal przechodzą walidację", wazne.v === true);
 }
 
 console.log(`\n${pass} ok, ${fail} fail`);

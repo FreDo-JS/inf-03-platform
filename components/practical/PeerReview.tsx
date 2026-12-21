@@ -8,6 +8,7 @@ import { friendlyError } from "@/lib/errors";
 import { parsePeerState } from "@/lib/practical/parse";
 import { PEER_HONESTY_WARNING, UNIFORM_LABEL, uniformVerdict } from "@/lib/practical/peer";
 import { getBrowserSupabase } from "@/lib/supabase/client";
+import { previewImages } from "@/lib/practical/assets";
 import type { PeerCheck, PeerState } from "@/types/practical";
 import { Check, ChevronDown, ChevronRight, CircleCheckBig, Hourglass, ShieldAlert, Users, X } from "lucide-react";
 import { confirmDialog } from "@/lib/dialog";
@@ -268,7 +269,7 @@ export function PeerReview({ token, studentName, onRelease }: Props) {
         </button>
         {showSheet && (
           <div className="max-h-[40vh] overflow-auto border-t border-white/[0.06]">
-            <TaskSheet text={work.contentMd} title={work.taskTitle} />
+            <TaskSheet text={work.contentMd} title={work.taskTitle} pageViews={previewImages(work.files)} />
           </div>
         )}
       </div>

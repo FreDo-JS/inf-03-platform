@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IdeWorkspace } from "@/components/practical/IdeWorkspace";
 import { PracticeResults } from "@/components/practical/PracticeResults";
+import { withTaskAssets, withoutTaskAssets } from "@/lib/practical/assets";
 import { runAutoTests } from "@/lib/practical/runner";
 import { validateFiles } from "@/lib/practical/validation";
 import type { AttemptState, AutoResult, PracticeTask, ProjectFile } from "@/types/practical";
@@ -25,8 +26,10 @@ function loadSaved(task: PracticeTask): ProjectFile[] | null {
     const check = validateFiles(files);
     if (!check.ok) return null;
     // zadanie mogło się zmienić od ostatniej wizyty: zapis musi zawierać wszystkie pliki startowe
+    // (obrazów nie zapisujemy — zawsze pochodzą z zadania)
     const names = new Set(files.map((f) => f.name));
-    return task.files.every((f) => names.has(f.name)) ? check.value : null;
+    const complete = withoutTaskAssets(task.files, task.files).every((f) => names.has(f.name));
+    return complete ? withTaskAssets(check.value, task.files) : null;
   } catch {
     return null;
   }
@@ -60,7 +63,7 @@ export function PracticeWorkspace({ task }: { task: PracticeTask }) {
       try {
         // plik startowy bez zmian niczego nie zapisujemy — „wczytano Twoją pracę" ma znaczyć prawdziwą pracę
         if (JSON.stringify(files) === JSON.stringify(task.files)) window.localStorage.removeItem(storageKey(task.id));
-        else window.localStorage.setItem(storageKey(task.id), JSON.stringify(files));
+        else window.localStorage.setItem(storageKey(task.id), JSON.stringify(withoutTaskAssets(files, task.files)));
       } catch {
         /* localStorage niedostępny — praca przetrwa do odświeżenia strony */
       }

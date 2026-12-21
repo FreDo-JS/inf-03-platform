@@ -7,6 +7,7 @@ import { TaskSheet } from "@/components/practical/TaskSheet";
 import { runAutoTests, type RunProgress } from "@/lib/practical/runner";
 import { practiceAvailable, runtimeAvailable, saveTask } from "@/lib/practical/tasks";
 import { PRACTICAL_LIMITS, newLocalId, validateAutoTest, validateCriterion, validateFiles } from "@/lib/practical/validation";
+import { isImageFile, previewImages } from "@/lib/practical/assets";
 import { previewablePages } from "@/lib/practical/preview";
 import type { PracticalRuntime } from "@/types/practical";
 import type { AutoResult, ManualCriterion, PracticalTaskRow, ProjectFile } from "@/types/practical";
@@ -137,7 +138,7 @@ export function TaskEditor({ task, onSaved, onCancel, onOpenAsStudent }: Props) 
       draft.auto_tests,
       setChecking,
       draft.runtime,
-      hasTaskSql ? draft.files : undefined,
+      hasTaskSql || draft.files.some(isImageFile) ? draft.files : undefined,
     );
     setChecking(null);
     setCheckResults(results);
@@ -342,14 +343,18 @@ export function TaskEditor({ task, onSaved, onCancel, onOpenAsStudent }: Props) 
 
       <div className="card p-4">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="font-semibold">Treść arkusza (tekst wyświetlany 1:1)</h3>
+          <h3 className="font-semibold">Treść arkusza</h3>
           <button type="button" className="btn-ghost btn-sm" onClick={() => setShowPreview((p) => !p)}>
             {showPreview ? "edytuj" : "podgląd"}
           </button>
         </div>
+        <p className="text-xs text-muted">
+          Tekst wyświetla się 1:1. Jeśli pierwsza linia to <code>[arkusz-egzaminacyjny]</code>, uczeń zobaczy ozdobną planszę: <code># Część</code>,{" "}
+          <code>## Grupa</code>, <code>- **W1.** wymaganie</code> (1 pkt), <code>&gt; uwaga</code>.
+        </p>
         {showPreview ? (
           <div className="mt-2 max-h-96 overflow-y-auto rounded-xl border border-line bg-bg/40">
-            <TaskSheet text={draft.content_md} />
+            <TaskSheet text={draft.content_md} pageViews={previewImages(draft.files)} />
           </div>
         ) : (
           <textarea

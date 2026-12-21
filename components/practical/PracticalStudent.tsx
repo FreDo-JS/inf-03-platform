@@ -25,6 +25,7 @@ import {
   validateFiles,
   validatePracticalName,
 } from "@/lib/practical/validation";
+import { withTaskAssets, withoutTaskAssets } from "@/lib/practical/assets";
 import { formatClock } from "@/lib/tests";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { LIMITS, parseServerTime, validatePin } from "@/lib/validation";
@@ -85,6 +86,7 @@ export function PracticalStudent() {
 
   const tokenRef = useRef<string | null>(null);
   const filesRef = useRef<ProjectFile[]>([]);
+  const taskFilesRef = useRef<ProjectFile[]>([]);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
   const submittedRef = useRef(false);
@@ -98,8 +100,11 @@ export function PracticalStudent() {
 
   const applyState = useCallback((next: AttemptState) => {
     setState(next);
-    setFiles(next.files);
-    filesRef.current = next.files;
+    // serwer nie powtarza obrazów zadania w plikach ucznia — dokładamy je z zadania
+    const merged = withTaskAssets(next.files, next.task.files);
+    setFiles(merged);
+    filesRef.current = merged;
+    taskFilesRef.current = next.task.files;
     setLastSavedAt(next.lastSavedAt);
     clockOffsetRef.current = Date.parse(next.session.serverNow) - Date.now();
     endsAtRef.current = next.session.endsAt
@@ -152,6 +157,9 @@ export function PracticalStudent() {
       const parsed = parseAttemptState(data);
       if (parsed) {
         setState(parsed);
+        // obrazy zadania przychodzą dopiero po starcie sesji (w poczekalni ich nie ma)
+        taskFilesRef.current = parsed.task.files;
+        setFiles((prev) => withTaskAssets(prev, parsed.task.files));
         clockOffsetRef.current =
           Date.parse(parsed.session.serverNow) - Date.now();
         endsAtRef.current = parsed.session.endsAt
@@ -173,6 +181,7 @@ export function PracticalStudent() {
     writeToken(null);
     tokenRef.current = null;
     filesRef.current = [];
+    taskFilesRef.current = [];
     submittedRef.current = false;
     dirtyRef.current = false;
     savingRef.current = false;
@@ -304,7 +313,7 @@ export function PracticalStudent() {
     setSaveStatus("saving");
     const { data, error } = await getBrowserSupabase().rpc("practical_save", {
       p_token: token,
-      p_files: filesRef.current,
+      p_files: withoutTaskAssets(filesRef.current, taskFilesRef.current),
     });
     savingRef.current = false;
 
@@ -359,7 +368,7 @@ export function PracticalStudent() {
 
     const { data, error } = await getBrowserSupabase().rpc("practical_submit", {
       p_token: token,
-      p_files: filesRef.current,
+      p_files: withoutTaskAssets(filesRef.current, taskFilesRef.current),
       p_reason: reason,
     });
     setSubmitting(false);
@@ -635,7 +644,7 @@ export function PracticalStudent() {
             <span className="chip">
               <Timer size={12} aria-hidden /> {state.session.minutes} min
             </span>
-            <span className="chip">{state.task.files.length} plików</span>
+            <span className="chip">pliki: {withoutTaskAssets(state.task.files, state.task.files).length}</span>
           </div>
 
           {active ? (

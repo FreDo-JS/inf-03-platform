@@ -3,6 +3,7 @@
 import { DiffEditor, loader } from "@monaco-editor/react";
 import { useMemo, useState } from "react";
 import { languageForFile } from "@/components/practical/CodeEditor";
+import { isImageFile } from "@/lib/practical/assets";
 import type { ProjectFile } from "@/types/practical";
 
 loader.config({ paths: { vs: "/monaco/vs" } });
@@ -25,8 +26,8 @@ type Props = {
 export function ReferenceDiff({ reference, student, scope, height = 380 }: Props) {
   const names = useMemo(() => {
     const all = new Set<string>();
-    for (const f of student) all.add(f.name);
-    for (const f of reference) all.add(f.name);
+    // obrazy zadania są identyczne u wszystkich — nie ma czego porównywać
+    for (const f of [...student, ...reference]) if (!isImageFile(f)) all.add(f.name);
     return [...all];
   }, [reference, student]);
   const [current, setCurrent] = useState<string>(() => names[0] ?? "");

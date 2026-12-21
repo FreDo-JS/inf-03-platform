@@ -9,6 +9,7 @@ import {
   writeToSandbox,
 } from "@/lib/practical/preview";
 import { prepareReactProject } from "@/lib/practical/jsx";
+import { withTaskAssets } from "@/lib/practical/assets";
 import { PhpPreviewPane } from "@/components/practical/PhpPreviewPane";
 import { SqlPreviewPane } from "@/components/practical/SqlPreviewPane";
 import type { PracticalRuntime, ProjectFile } from "@/types/practical";
@@ -33,13 +34,15 @@ const LEVEL_STYLE: Record<ConsoleEntry["level"], string> = {
 };
 
 export function PreviewPane({ files, revision, runtime = "html", taskFiles }: Props) {
+  // obrazy zawsze z zadania; useMemo, żeby nie odpalać auto-odświeżania przy każdym renderze
+  const webFiles = useMemo(() => withTaskAssets(files, taskFiles), [files, taskFiles]);
   if (runtime === "sql") {
     return <SqlPreviewPane files={files} revision={revision} taskFiles={taskFiles} />;
   }
   if (runtime === "php") {
     return <PhpPreviewPane files={files} revision={revision} taskFiles={taskFiles} />;
   }
-  return <WebPreviewPane files={files} revision={revision} runtime={runtime} />;
+  return <WebPreviewPane files={webFiles} revision={revision} runtime={runtime} />;
 }
 
 function WebPreviewPane({ files, revision, runtime }: { files: ProjectFile[]; revision: number; runtime: "html" | "react" }) {
