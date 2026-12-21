@@ -25,6 +25,8 @@ enqueue(3) enqueue(7) enqueue(1)  kolejka: przód → [3, 7, 1]
 dequeue() → 3                     kolejka: [7, 1]
 ```
 
+![Animacja: liczby 3, 7 i 1 trafiają na stos i do kolejki, ze stosu pierwsza wychodzi 1, a z kolejki 3](#wizualizacja-stos-kolejka)
+
 ## Implementacja stosu na tablicy (C#)
 
 ```csharp

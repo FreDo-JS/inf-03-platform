@@ -1,16 +1,35 @@
-// Generator migracji 062: dopisuje znaczniki animacji i rysunków do notatek, które są już w bazie.
+// Generator migracji 062 i 063: dopisują znaczniki animacji i rysunków do notatek, które są już w bazie.
 //
-//   node scripts/teoria/wizualizacje.mjs   → supabase/062_wizualizacje_teorii.sql
+//   node scripts/teoria/wizualizacje.mjs   → supabase/062_wizualizacje_teorii.sql, supabase/063_wizualizacje_teorii_2.sql
 //
 // Źródłem są same notatki .md: szukamy w nich linii `![opis](#wizualizacja-…)`, po której
-// jest pusta linia i nagłówek. Świeża baza dostaje znaczniki z plików *_teoria_*.sql, a 062
-// jest dla baz, w których te notatki już są (tamte pliki ich nie nadpisują).
+// jest pusta linia i nagłówek. Świeża baza dostaje znaczniki z plików *_teoria_*.sql, a te migracje
+// są dla baz, w których te notatki już są (tamte pliki ich nie nadpisują).
+// Nowy rysunek trafia do ostatniej paczki. Gdy była już wgrana na produkcję, dodaj następną paczkę.
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const wynik = join(here, "..", "..", "supabase", "062_wizualizacje_teorii.sql");
+const PACZKI = [
+  {
+    plik: "062_wizualizacje_teorii.sql",
+    podtytul: "animacje i rysunki w notatkach z teorią",
+    poPlikach: "034–036, 039, 044, 050",
+    // zamknięta lista: ten plik jest już wdrożony i ma się nie zmieniać
+    id: [
+      "sortowanie", "sortowanie-z-quicksort", "wyszukiwanie-binarne", "wyszukiwanie-binarne-10", "css-flexbox", "css-position",
+      "animacje-css", "sql-join", "wskazniki", "barwy-rgb-cmyk", "kolo-barw", "kontrast-tekstu", "raster-wektor",
+      "topologie-sieci", "erd-symbole", "model-pudelkowy", "pozycja-przy-komputerze",
+    ],
+  },
+  {
+    plik: "063_wizualizacje_teorii_2.sql",
+    podtytul: "druga partia animacji i rysunków w teorii",
+    poPlikach: "034–036, 039–043, 050",
+    id: null, // wszystkie pozostałe
+  },
+];
 
 const wstawki = [];
 for (const dzial of readdirSync(here, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()) {
@@ -31,10 +50,10 @@ for (const dzial of readdirSync(here, { withFileTypes: true }).filter((d) => d.i
 if (wstawki.length === 0) throw new Error("Nie ma żadnych znaczników w notatkach");
 
 const q = (s) => `'${s.replace(/'/g, "''")}'`;
-const sql = `-- =============================================================================
--- 062_wizualizacje_teorii.sql — animacje i rysunki w notatkach z teorią
+const sql = ({ plik, podtytul, poPlikach }, wstawki) => `-- =============================================================================
+-- ${plik} — ${podtytul}
 --
--- Uruchom po 033 i plikach z teorią (034–036, 039, 044, 050).
+-- Uruchom po 033 i plikach z teorią (${poPlikach}).
 --
 -- PLIK GENEROWANY: node scripts/teoria/wizualizacje.mjs (źródło: notatki .md).
 -- Dopisuje do notatek tylko jedną linię ze znacznikiem, tuż przed podanym
@@ -51,7 +70,7 @@ declare
   zmienione int;
 begin
   if to_regclass('public.subtopic_notes') is null then
-    raise exception 'Brakuje migracji 033_subtopic_notes.sql — uruchom ją przed 062.';
+    raise exception 'Brakuje migracji 033_subtopic_notes.sql — uruchom ją przed ${plik.slice(0, 3)}.';
   end if;
 
   for w in
@@ -88,5 +107,10 @@ ${wstawki
   raise notice 'Dopisane animacje i rysunki: %', ile;
 end $$;
 `;
-writeFileSync(wynik, sql);
-console.log(`supabase/062_wizualizacje_teorii.sql: ${wstawki.length} wstawek`);
+const znane = new Set(PACZKI.flatMap((p) => p.id ?? []));
+for (const p of PACZKI) {
+  const moje = wstawki.filter((w) => (p.id ? p.id.includes(w.id) : !znane.has(w.id)));
+  if (p.id && moje.length !== p.id.length) throw new Error(`${p.plik}: w notatkach brakuje znaczników z listy`);
+  writeFileSync(join(here, "..", "..", "supabase", p.plik), sql(p, moje));
+  console.log(`supabase/${p.plik}: ${moje.length} wstawek`);
+}

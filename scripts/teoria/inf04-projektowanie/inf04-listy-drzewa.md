@@ -164,6 +164,8 @@ static void InOrder(WezelBST? w)
 
 Przejście in-order drzewa BST zawsze daje wartości **rosnąco** — to częste pytanie egzaminacyjne. Post-order wykorzystuje się m.in. do usuwania drzewa (najpierw dzieci, potem rodzic) i obliczania wyrażeń.
 
+![Animacja: wstawianie liczb 8, 3, 10, 1, 6, 14, 4, 7 do drzewa BST oraz kolejność węzłów w przejściach in-order, pre-order, post-order i BFS](#wizualizacja-drzewo-bst)
+
 ## Kopiec (dla porządku)
 
 **Kopiec** to drzewo binarne zupełne, w którym rodzic jest zawsze ≥ (kopiec max) albo ≤ (kopiec min) od dzieci. Przechowuje się go w tablicy: dzieci węzła `i` mają indeksy `2i+1` i `2i+2`. Służy do kolejek priorytetowych i sortowania przez kopcowanie (heapsort).

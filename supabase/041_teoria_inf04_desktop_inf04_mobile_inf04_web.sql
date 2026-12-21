@@ -677,6 +677,8 @@ Różnica nazw względem WinForms: tekst przycisku i etykiety to **`Content`**, 
 
 Rozmiary: liczba (jednostki niezależne od rozdzielczości, 1/96 cala), `Auto`, `*` (proporcjonalnie). Wyrównanie: `HorizontalAlignment`, `VerticalAlignment` (`Left`, `Center`, `Right`, `Stretch`).
 
+![Rysunek: rozmieszczenie elementów w panelach Grid, StackPanel, WrapPanel, DockPanel, Canvas i UniformGrid przy różnej szerokości okna](#wizualizacja-uklady-wpf)
+
 ## Kontrolki WPF a WinForms
 
 | WinForms | WPF | Uwagi |
@@ -1281,6 +1283,8 @@ Wartości proporcjonalne pozwalają układać elementy **względem rozmiaru rodz
 ```
 
 Właściwości jak w CSS Flexbox: `Direction` (`Row`, `Column`), `Wrap`, `JustifyContent` (`Start`, `Center`, `SpaceBetween`, `SpaceAround`, `SpaceEvenly`), `AlignItems`. Dobry do galerii i kafelków, które mają się przelewać przy obrocie ekranu.
+
+![Rysunek: układy VerticalStackLayout, Grid, AbsoluteLayout i FlexLayout na telefonie ustawionym pionowo i poziomo](#wizualizacja-uklady-maui)
 
 ## Inne kontenery
 
@@ -2982,6 +2986,8 @@ console.log("4");
 ```
 
 Kod synchroniczny wykonuje się do końca; potem silnik obsługuje **mikrozadania** (obietnice), a następnie **makrozadania** (timery, zdarzenia). Dlatego `setTimeout(…, 0)` wykona się po obietnicy.
+
+![Animacja: zwykły kod wypisuje 1 i 4, potem mikrozadanie z obietnicy wypisuje 3, a na końcu makrozadanie z timera wypisuje 2](#wizualizacja-petla-zdarzen)
 
 ## Callback — styl dawny
 

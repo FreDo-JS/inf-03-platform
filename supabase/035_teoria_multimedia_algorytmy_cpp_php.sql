@@ -440,6 +440,8 @@ Patrząc na gotową stronę, sprawdź: czy od razu wiadomo, czego dotyczy? czy m
 
 Zasada: **najwyżej 2 kroje** na stronę (np. jeden do nagłówków, drugi do treści).
 
+![Rysunek: litera T ze stopkami i bez stopek oraz ten sam tekst krojem szeryfowym, bezszeryfowym, monospace i ozdobnym](#wizualizacja-kroje-pisma)
+
 ## Właściwości CSS
 
 ```css
@@ -625,6 +627,8 @@ dopóki n > 0
 | Łącznik | małe kółko | połączenie części schematu |
 
 Strzałki pokazują kierunek wykonywania. Z bloku decyzyjnego wychodzą **dwie** strzałki, z pozostałych — jedna.
+
+![Rysunek: owal, prostokąt, równoległobok, romb i małe kółko z podpisami oraz schemat sumy liczb od 1 do n przechodzony krok po kroku](#wizualizacja-schemat-blokowy)
 
 ## Struktury sterujące
 
@@ -989,6 +993,8 @@ dla i od 1 do n − 1
 
 Im niżej w tabeli, tym szybciej algorytm przestaje być używalny przy dużych danych.
 
+![Rysunek: wykres liczby operacji dla złożoności od O(1) do O(2ⁿ), im wyższa klasa, tym szybciej krzywa rośnie](#wizualizacja-zlozonosc)
+
 ## Jak ją odczytać z kodu
 
 - **Jedna pętla** po n elementach → O(n).
@@ -1163,6 +1169,8 @@ long long silnia(int n) {
     return n * silnia(n - 1);
 }
 ```
+
+![Animacja: wywołania silnia(4), silnia(3), silnia(2) i silnia(1) odkładają się na stosie, a potem po kolei zwracają 1, 2, 6 i 24](#wizualizacja-rekurencja)
 
 ## Na egzaminie
 
@@ -1370,6 +1378,8 @@ do {
 ```
 
 Idealna do **walidacji danych** — trzeba najpierw zapytać, potem sprawdzić.
+
+![Animacja: w pętlach for, while i do…while podświetla się właśnie wykonywana część, a obok widać wartość i, wynik warunku i ekran](#wizualizacja-petle)
 
 ## break i continue
 
@@ -2162,6 +2172,8 @@ session_destroy();                     // zakończenie całej sesji (wylogowanie
 
 Dane sesji są **na serwerze**; przeglądarka dostaje tylko ciasteczko z identyfikatorem (domyślnie `PHPSESSID`).
 
+![Animacja: po zalogowaniu serwer tworzy sesję, a przeglądarka dostaje tylko ciasteczko PHPSESSID i odsyła je przy każdej stronie](#wizualizacja-sesje-php)
+
 ## Porównanie
 
 | | Ciasteczko | Sesja |
@@ -2214,6 +2226,8 @@ Hasła w bazie przechowuje się jako skrót: `password_hash($haslo, PASSWORD_DEF
 3. Do przeglądarki trafia wynik — zwykły HTML.
 
 Dlatego plik musi być na serwerze (`htdocs`) i otwierany przez `http://localhost/...`, a nie dwuklikiem z dysku.
+
+![Animacja: przeglądarka prosi o index.php, serwer wykonuje kod PHP i odsyła gotowy HTML bez kodu PHP](#wizualizacja-droga-strony-php)
 
 ## Podstawy składni
 

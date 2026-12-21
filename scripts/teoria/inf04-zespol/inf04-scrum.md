@@ -20,6 +20,8 @@ Zespół Scrum nie ma podzespołów ani hierarchii — odpowiada wspólnie za wy
 | **Sprint Review** | na koniec sprintu, do 4 h | **pokaz** przyrostu interesariuszom, zebranie opinii, aktualizacja backlogu |
 | **Sprint Retrospective** | po Review, do 3 h | **jak** pracowaliśmy — co poprawić w procesie w następnym sprincie |
 
+![Animacja: od Product Backlogu przez planowanie i sprint z codziennym Daily do przyrostu, przeglądu i retrospektywy](#wizualizacja-cykl-scruma)
+
 ### Daily Scrum — trzy klasyczne pytania
 
 1. Co zrobiłem wczoraj, by przybliżyć zespół do celu sprintu?

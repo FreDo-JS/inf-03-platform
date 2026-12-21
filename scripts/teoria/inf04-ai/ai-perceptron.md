@@ -31,6 +31,8 @@ z = 0,6·1 + 0,2·0 + 0,4·1 − 0,7 = **0,3**; funkcja progowa: z ≥ 0 → **y
 
 Wagi wyrażają **ważność** wejścia, bias przesuwa **próg** decyzji (łatwiej lub trudniej „aktywować” neuron).
 
+![Rysunek: trzy wejścia mnożone przez wagi, suma z biasem i decyzja 0 albo 1 na przykładzie wyjścia na koncert](#wizualizacja-perceptron)
+
 ## Uczenie perceptronu
 
 Reguła uczenia (Rosenblatt):
@@ -76,6 +78,8 @@ Perceptron wyznacza **jedną prostą** (w ogólności hiperpłaszczyznę) dziel�
 | **softmax** | zamienia wektor wyników na prawdopodobieństwa sumujące się do 1 | wyjście klasyfikacji wieloklasowej |
 
 Bez **nieliniowych** funkcji aktywacji wiele warstw działałoby jak jedna — sieć nie nauczyłaby się złożonych zależności.
+
+![Rysunek: wykresy funkcji aktywacji progowej, sigmoidalnej, tanh i ReLU z punktem dla wybranej sumy z](#wizualizacja-funkcje-aktywacji)
 
 ## Sieć neuronowa (perceptron wielowarstwowy, MLP)
 

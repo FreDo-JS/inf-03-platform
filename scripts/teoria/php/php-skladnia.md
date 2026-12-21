@@ -8,6 +8,8 @@
 
 Dlatego plik musi być na serwerze (`htdocs`) i otwierany przez `http://localhost/...`, a nie dwuklikiem z dysku.
 
+![Animacja: przeglądarka prosi o index.php, serwer wykonuje kod PHP i odsyła gotowy HTML bez kodu PHP](#wizualizacja-droga-strony-php)
+
 ## Podstawy składni
 
 ```php

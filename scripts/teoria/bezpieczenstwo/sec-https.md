@@ -17,6 +17,8 @@ HTTP domyślnie działa na porcie **80**, HTTPS na **443**.
 3. Strony uzgadniają wspólny **klucz sesji** (kryptografia asymetryczna służy tylko do bezpiecznego uzgodnienia).
 4. Dalej dane szyfruje się szybkim szyfrem **symetrycznym** tym kluczem.
 
+![Animacja: serwer wysyła certyfikat, przeglądarka go sprawdza, strony uzgadniają klucz sesji i dalej rozmawiają szyfrem symetrycznym](#wizualizacja-https)
+
 ## Certyfikat
 
 - Zawiera m.in. domenę, właściciela, klucz publiczny, okres ważności i podpis urzędu certyfikacji.

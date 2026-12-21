@@ -27,6 +27,8 @@ set content_md = $t0$**W skrócie:** algorytm można zapisać **słownie (listą
 
 Strzałki pokazują kierunek wykonywania. Z bloku decyzyjnego wychodzą **dwie** strzałki, z pozostałych — jedna.
 
+![Rysunek: owal, prostokąt, równoległobok, romb i małe kółko z podpisami oraz schemat sumy liczb od 1 do n przechodzony krok po kroku](#wizualizacja-schemat-blokowy)
+
 ## Struktury sterujące
 
 - **Sekwencja** — kroki jeden po drugim.

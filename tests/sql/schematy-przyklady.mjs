@@ -12,8 +12,9 @@ const read = (f) => readFileSync(root + f, "utf8");
 const PLIK = "052_schematy_blokowe_przyklady.sql";
 const ID = "alg-schematy";
 const md = readFileSync(join(repo, "scripts", "teoria", "algorytmy", `${ID}.md`), "utf8").replace(/\r\n/g, "\n").trim();
-// stara notatka odtworzona z historii: źródło 035 sprzed zmiany = obecne bez dwóch rysunków
+// stara notatka odtworzona z historii: źródło 035 sprzed zmiany = obecne bez dwóch rysunków i bez znacznika z 063
 const STARA = md
+  .replace(/!\[[^\]]+\]\(#wizualizacja-[a-z0-9-]+\)\n\n/g, "")
   .replace(/\*\*Schemat blokowy\*\* \(przykład 1[\s\S]*?strzałka przypisania `←`\./,
     "**Schemat:** owal START → równoległobok „wczytaj a, b” → romb „a > b?” → (TAK) prostokąt „wynik ← a” / (NIE) prostokąt „wynik ← b” → równoległobok „wypisz wynik” → owal STOP.")
   .replace(/\n\*\*Schemat blokowy\*\* \(przykład 2[\s\S]*?wypisuje sumę\.\n/, "");

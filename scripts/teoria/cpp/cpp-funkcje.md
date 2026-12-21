@@ -72,6 +72,8 @@ long long silnia(int n) {
 }
 ```
 
+![Animacja: wywołania silnia(4), silnia(3), silnia(2) i silnia(1) odkładają się na stosie, a potem po kolei zwracają 1, 2, 6 i 24](#wizualizacja-rekurencja)
+
 ## Na egzaminie
 
 - Przekazanie przez wartość nie zmienia oryginału, przez referencję (`&`) — zmienia.

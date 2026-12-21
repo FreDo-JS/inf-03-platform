@@ -34,6 +34,8 @@ Suwak 0–100% w oknie warstw. 50% — warstwa jest półprzezroczysta; przydaje
 | **Nakładka** (Overlay) | zwiększa kontrast: ciemne ciemniej, jasne jaśniej | podbicie kontrastu, tekstury |
 | **Różnica** | odejmuje kolory | porównanie dwóch wersji obrazu |
 
+![Rysunek: napis, półprzezroczysty pasek i zdjęcie jako trzy warstwy, które można ukrywać i mieszać różnymi trybami](#wizualizacja-warstwy)
+
 ## Przykład: napis na zdjęciu
 
 1. Zdjęcie jako warstwa tła.

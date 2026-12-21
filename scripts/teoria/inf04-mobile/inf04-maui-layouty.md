@@ -91,6 +91,8 @@ Wartości proporcjonalne pozwalają układać elementy **względem rozmiaru rodz
 
 Właściwości jak w CSS Flexbox: `Direction` (`Row`, `Column`), `Wrap`, `JustifyContent` (`Start`, `Center`, `SpaceBetween`, `SpaceAround`, `SpaceEvenly`), `AlignItems`. Dobry do galerii i kafelków, które mają się przelewać przy obrocie ekranu.
 
+![Rysunek: układy VerticalStackLayout, Grid, AbsoluteLayout i FlexLayout na telefonie ustawionym pionowo i poziomo](#wizualizacja-uklady-maui)
+
 ## Inne kontenery
 
 | Kontener | Rola |

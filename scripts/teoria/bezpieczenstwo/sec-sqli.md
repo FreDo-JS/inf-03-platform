@@ -37,6 +37,8 @@ $wynik = mysqli_stmt_get_result($zap);
 
 To samo w PDO: `$db->prepare("… WHERE login = :login")` i `execute(["login" => $login])`.
 
+![Animacja: wpisany w formularzu tekst staje się częścią zapytania SQL, a w zapytaniu przygotowanym zostaje zwykłą wartością](#wizualizacja-sql-injection)
+
 ## Dodatkowe zabezpieczenia
 
 - **Walidacja danych** — liczba ma być liczbą (`(int)`, `filter_var`), e-mail e-mailem.

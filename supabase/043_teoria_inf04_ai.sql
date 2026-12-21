@@ -908,6 +908,8 @@ jadro_wyostrz = np.array([[0, -1, 0],
 ostry = cv2.filter2D(img, -1, jadro_wyostrz)
 ```
 
+![Animacja: jądro 3 na 3 przesuwa się po pikselach i z dziewięciu sąsiadów liczy jasność nowego piksela](#wizualizacja-filtr-obrazu)
+
 ## Krawędzie i kontury
 
 ```python
@@ -1111,6 +1113,8 @@ Selekcję cech wykonuje się na danych **treningowych** (najlepiej w Pipeline z 
 | **niedouczenie** | słaby | słaby | bardziej złożony model, lepsze cechy, dłuższy trening |
 | **dobre dopasowanie** | dobry | dobry (podobny) | — |
 | **przeuczenie** | bardzo dobry | wyraźnie gorszy | prostszy model, mniej cech, więcej danych, regularyzacja, wczesne zatrzymanie |
+
+![Rysunek: prosta, łagodna krzywa i kręta linia przez wszystkie punkty, czyli niedouczenie, dobre dopasowanie i przeuczenie](#wizualizacja-przeuczenie)
 
 ## Na egzaminie
 
@@ -1491,6 +1495,8 @@ z = 0,6·1 + 0,2·0 + 0,4·1 − 0,7 = **0,3**; funkcja progowa: z ≥ 0 → **y
 
 Wagi wyrażają **ważność** wejścia, bias przesuwa **próg** decyzji (łatwiej lub trudniej „aktywować” neuron).
 
+![Rysunek: trzy wejścia mnożone przez wagi, suma z biasem i decyzja 0 albo 1 na przykładzie wyjścia na koncert](#wizualizacja-perceptron)
+
 ## Uczenie perceptronu
 
 Reguła uczenia (Rosenblatt):
@@ -1536,6 +1542,8 @@ Perceptron wyznacza **jedną prostą** (w ogólności hiperpłaszczyznę) dziel�
 | **softmax** | zamienia wektor wyników na prawdopodobieństwa sumujące się do 1 | wyjście klasyfikacji wieloklasowej |
 
 Bez **nieliniowych** funkcji aktywacji wiele warstw działałoby jak jedna — sieć nie nauczyłaby się złożonych zależności.
+
+![Rysunek: wykresy funkcji aktywacji progowej, sigmoidalnej, tanh i ReLU z punktem dla wybranej sumy z](#wizualizacja-funkcje-aktywacji)
 
 ## Sieć neuronowa (perceptron wielowarstwowy, MLP)
 

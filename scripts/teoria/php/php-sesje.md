@@ -35,6 +35,8 @@ session_destroy();                     // zakończenie całej sesji (wylogowanie
 
 Dane sesji są **na serwerze**; przeglądarka dostaje tylko ciasteczko z identyfikatorem (domyślnie `PHPSESSID`).
 
+![Animacja: po zalogowaniu serwer tworzy sesję, a przeglądarka dostaje tylko ciasteczko PHPSESSID i odsyła je przy każdej stronie](#wizualizacja-sesje-php)
+
 ## Porównanie
 
 | | Ciasteczko | Sesja |

@@ -16,6 +16,8 @@
 | **SVG** | pełna |
 | **JPG** | **brak** — przezroczyste miejsca zamienią się w kolor (zwykle biały) |
 
+![Rysunek: to samo logo z cieniem jako PNG ma miękkie krawędzie, jako GIF postrzępione, a jako JPG biały prostokąt wokół](#wizualizacja-przezroczystosc)
+
 ## Kiedy PNG, a kiedy JPG
 
 | Sytuacja | Wybór |

@@ -2592,6 +2592,8 @@ logowanie                ●──●──●  feature/koszyk
 
 Popularne strategie: **GitHub Flow** (main + krótkie gałęzie funkcji), **Git Flow** (main, develop, feature, release, hotfix), **trunk-based development** (bardzo krótkie gałęzie, częste scalanie).
 
+![Animacja: gałąź feature/koszyk odchodzi od main, rośnie o kolejne commity i wraca do main przez pull request](#wizualizacja-galezie-git)
+
 ### Ochrona gałęzi main
 
 Zablokowanie bezpośredniego `push` do `main`, wymagany pull request z co najmniej jednym zatwierdzeniem i przechodzącymi testami.
@@ -2820,6 +2822,8 @@ Zespół Scrum nie ma podzespołów ani hierarchii — odpowiada wspólnie za wy
 | **Daily Scrum** (daily stand-up) | **codziennie**, **do 15 minut**, ta sama pora i miejsce | synchronizacja zespołu, plan na najbliższy dzień, zgłoszenie przeszkód |
 | **Sprint Review** | na koniec sprintu, do 4 h | **pokaz** przyrostu interesariuszom, zebranie opinii, aktualizacja backlogu |
 | **Sprint Retrospective** | po Review, do 3 h | **jak** pracowaliśmy — co poprawić w procesie w następnym sprincie |
+
+![Animacja: od Product Backlogu przez planowanie i sprint z codziennym Daily do przyrostu, przeglądu i retrospektywy](#wizualizacja-cykl-scruma)
 
 ### Daily Scrum — trzy klasyczne pytania
 

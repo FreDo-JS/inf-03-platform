@@ -20,6 +20,8 @@
 - **Stratna (JPG)** — usuwa szczegóły, których oko prawie nie widzi. Każde ponowne zapisanie JPG pogarsza jakość. Przy ostrych krawędziach i napisach pojawiają się „artefakty” (rozmyte obwódki).
 - **Bezstratna (PNG)** — odtwarza obraz co do piksela; pliki ze zdjęciami są jednak dużo większe niż JPG.
 
+![Rysunek: ten sam obrazek jako PNG i jako JPG, przy małej jakości wokół liter pojawiają się zniekształcenia](#wizualizacja-kompresja-jpg)
+
 ## Jak wybrać
 
 | Grafika | Format |

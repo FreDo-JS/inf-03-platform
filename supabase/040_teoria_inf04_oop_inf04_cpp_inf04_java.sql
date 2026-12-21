@@ -1245,6 +1245,8 @@ Console.WriteLine(a.Nazwa);   // 3b
 | `string` | wspólny | wspólny (ale niezmienny — bezpieczne) | wspólny lub skopiowany |
 | Pola referencyjne (lista, obiekt) | wspólne | **wspólne** — zmiana listy w kopii widoczna w oryginale | **skopiowane** — niezależne |
 
+![Animacja: przypisanie daje drugą nazwę tego samego obiektu, kopia płytka dzieli z oryginałem listę, a kopia głęboka jest całkiem niezależna](#wizualizacja-kopia-obiektu)
+
 ## Konstruktor kopiujący w C#
 
 C# nie tworzy go automatycznie — pisze się go samodzielnie jako konstruktor przyjmujący obiekt tej samej klasy.

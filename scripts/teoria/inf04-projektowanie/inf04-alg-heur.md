@@ -83,6 +83,8 @@ Odległości między miastami A, B, C, D:
 
 Najbliższy sąsiad od A: A → B (10) → D (25) → C (30) → A (15) = **80**. Optymalna trasa A → B → D → C → A też ma 80 — tu heurystyka trafiła, ale nie zawsze tak jest. Wynik zależy też od **miasta startowego**; prosta poprawa to uruchomić heurystykę z każdego miasta i wziąć najlepszy wynik.
 
+![Animacja: na mapie siedmiu polskich miast trasa zawsze biegnie do najbliższego nieodwiedzonego miasta, a na końcu jest porównana z najkrótszą](#wizualizacja-komiwojazer)
+
 ### Ulepszanie trasy — 2-opt
 
 Bierzemy dwie krawędzie trasy, „rozplątujemy” je (odwracamy fragment między nimi) i zostawiamy zmianę, jeśli trasa się skróciła. Powtarzamy, dopóki są poprawy. Usuwa skrzyżowania trasy.

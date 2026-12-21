@@ -1,4 +1,4 @@
-// Migracja 062 — znaczniki animacji i rysunków dopisywane do notatek, które są już w bazie.
+// Migracje 062 i 063 — znaczniki animacji i rysunków dopisywane do notatek, które są już w bazie.
 import { PGlite } from "@electric-sql/pglite";
 import { build as esbuild } from "esbuild";
 import { execFileSync } from "node:child_process";
@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..", "..");
 const root = join(repo, "supabase") + "/";
 const read = (f) => readFileSync(root + f, "utf8");
-const PLIK = "062_wizualizacje_teorii.sql";
+const PLIKI = ["062_wizualizacje_teorii.sql", "063_wizualizacje_teorii_2.sql"];
 const ZNACZNIK = /!\[[^\]]+\]\(#wizualizacja-[a-z0-9-]+\)\n\n/g;
 
 let pass = 0, fail = 0;
@@ -31,11 +31,13 @@ for (const d of readdirSync(join(repo, "scripts", "teoria"), { withFileTypes: tr
 console.log("== PLIK SQL JEST ŚWIEŻY ==");
 {
   const norm = (s) => s.replace(/\r\n/g, "\n");
-  const oryginal = read(PLIK);
+  const oryginaly = PLIKI.map(read);
   execFileSync(process.execPath, [join(repo, "scripts", "teoria", "wizualizacje.mjs")], { stdio: "pipe" });
-  const po = read(PLIK);
-  writeFileSync(root + PLIK, oryginal);
-  ok(`${PLIK} odpowiada scripts/teoria/wizualizacje.mjs i notatkom .md`, norm(oryginal) === norm(po));
+  PLIKI.forEach((plik, i) => {
+    const po = read(plik);
+    writeFileSync(root + plik, oryginaly[i]);
+    ok(`${plik} odpowiada scripts/teoria/wizualizacje.mjs i notatkom .md`, norm(oryginaly[i]) === norm(po));
+  });
   ok("są notatki ze znacznikami", lekcje.size > 0, String(lekcje.size));
 }
 
@@ -61,6 +63,8 @@ for (const f of ["schema.sql", numerowane[0], "seed.sql", ...numerowane.slice(1)
 }
 const notatka = async (id) => (await db.query(`select content_md from subtopic_notes where subtopic_id = $1`, [id])).rows[0]?.content_md;
 const ustaw = (id, tresc) => db.query(`update subtopic_notes set content_md = $1 where subtopic_id = $2`, [tresc, id]);
+/** obie paczki, także w odwrotnej kolejności */
+const wgraj = async (pliki = PLIKI) => { for (const f of pliki) await db.exec(read(f)); };
 const rozne = async (oczekiwane) => {
   const zle = [];
   for (const [id, md] of lekcje) if ((await notatka(id)) !== oczekiwane(md, id)) zle.push(id);
@@ -77,14 +81,22 @@ console.log("\n== BAZA Z NOTATKAMI SPRZED ZMIANY ==");
 for (const [nazwa, konce] of [["LF", (s) => s], ["CRLF", (s) => s.replace(/\n/g, "\r\n")]]) {
   for (const [id, md] of lekcje) await ustaw(id, konce(md.replace(ZNACZNIK, "")));
   const inne = (await db.query(`select md5(string_agg(content_md, '|' order by subtopic_id)) h from subtopic_notes where subtopic_id <> all($1)`, [[...lekcje.keys()]])).rows[0].h;
-  await db.exec(read(PLIK));
+  await wgraj();
   let zle = await rozne((md) => md);
-  ok(`${nazwa}: po 062 notatki są takie jak w .md`, !zle, zle);
-  await db.exec(read(PLIK));
+  ok(`${nazwa}: po 062 i 063 notatki są takie jak w .md`, !zle, zle);
+  await wgraj([...PLIKI].reverse());
   zle = await rozne((md) => md);
   ok(`${nazwa}: ponowne uruchomienie nic nie dubluje`, !zle, zle);
   const po = (await db.query(`select md5(string_agg(content_md, '|' order by subtopic_id)) h from subtopic_notes where subtopic_id <> all($1)`, [[...lekcje.keys()]])).rows[0].h;
   ok(`${nazwa}: pozostałe notatki nietknięte`, inne === po);
+}
+
+console.log("\n== KOLEJNOŚĆ PACZEK DOWOLNA ==");
+{
+  for (const [id, md] of lekcje) await ustaw(id, md.replace(ZNACZNIK, ""));
+  await wgraj([...PLIKI].reverse());
+  const zle = await rozne((md) => md);
+  ok("063 przed 062 daje to samo", !zle, zle);
 }
 
 console.log("\n== POPRAWKI NAUCZYCIELA ZOSTAJĄ ==");
@@ -92,17 +104,17 @@ console.log("\n== POPRAWKI NAUCZYCIELA ZOSTAJĄ ==");
   const [id, md] = [...lekcje][0];
   const uwaga = "\n\nMoja uwaga dla klasy 3B.";
   await ustaw(id, md.replace(ZNACZNIK, "") + uwaga);
-  await db.exec(read(PLIK));
+  await wgraj();
   ok("poprawiona notatka dostaje rysunek i zachowuje tekst nauczyciela", (await notatka(id)) === md + uwaga);
   await ustaw(id, "Napisałem tę lekcję po swojemu.");
-  await db.exec(read(PLIK));
+  await wgraj();
   ok("notatka bez pasującego nagłówka zostaje bez zmian", (await notatka(id)) === "Napisałem tę lekcję po swojemu.");
   const dluga = md.replace(ZNACZNIK, "") + "\n" + "a".repeat(19990 - md.replace(ZNACZNIK, "").length);
   await ustaw(id, dluga);
-  await db.exec(read(PLIK));
+  await wgraj();
   ok("notatka przy limicie 20 000 znaków jest pomijana, bez błędu", (await notatka(id)) === dluga);
   await db.query(`delete from subtopic_notes where subtopic_id = $1`, [id]);
-  await db.exec(read(PLIK));
+  await wgraj();
   ok("usunięta notatka nie wraca", (await notatka(id)) === undefined);
 }
 
@@ -118,6 +130,26 @@ console.log("\n== ANIMACJA JOIN = PRAWDZIWY SQL ==");
     const { rows } = await db.query(`select u.imie, k.nazwa as klasa from w_uczniowie u ${rodzaj} join w_klasy k on k.id = u.klasa_id`);
     const anim = K.krokiZlaczenia(rodzaj).at(-1).wynik;
     ok(`${rodzaj} JOIN: ${rows.length} wierszy jak w bazie`, klucz(rows) === klucz(anim), `${klucz(rows)} vs ${klucz(anim)}`);
+  }
+}
+
+console.log("\n== ANIMACJA SQL INJECTION = PRAWDZIWY SQL ==");
+{
+  const res = await esbuild({ entryPoints: [join(repo, "lib", "teoria", "kroki2.ts")], bundle: true, write: false, format: "esm", platform: "node" });
+  const K = await import("data:text/javascript;base64," + Buffer.from(res.outputFiles[0].text).toString("base64"));
+  await db.exec(`create temp table uzytkownicy (nr serial, login text, haslo text);`);
+  for (const u of K.UZYTKOWNICY) await db.query(`insert into uzytkownicy (login, haslo) values ($1, $2)`, [u.login, u.haslo]);
+  for (const wpis of Object.keys(K.WPISY)) {
+    const { login, haslo } = K.WPISY[wpis];
+    const sklejone = K.zapytanieSql("sklejanie", wpis);
+    const tekst = sklejone.fragmenty.map((f) => f.t).join("");
+    ok(`${wpis}: fragmenty składają się w sklejone zapytanie`, tekst === `SELECT * FROM uzytkownicy WHERE login = '${login}' AND haslo = '${haslo}'`, tekst);
+    const a = (await db.query(tekst)).rows.map((r) => r.login);
+    ok(`${wpis}: sklejanie zwraca ${a.join(", ")}`, a.join() === sklejone.znalezieni.join(), sklejone.znalezieni.join());
+    const przygotowane = K.zapytanieSql("przygotowane", wpis);
+    let nr = 0;
+    const b = (await db.query(przygotowane.fragmenty[0].t.replace(/\?/g, () => `$${++nr}`), [login, haslo])).rows.map((r) => r.login);
+    ok(`${wpis}: zapytanie przygotowane zwraca ${b.join(", ") || "nic"}`, b.join() === przygotowane.znalezieni.join(), przygotowane.znalezieni.join());
   }
 }
 

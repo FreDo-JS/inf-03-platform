@@ -12,6 +12,8 @@ console.log("4");
 
 Kod synchroniczny wykonuje się do końca; potem silnik obsługuje **mikrozadania** (obietnice), a następnie **makrozadania** (timery, zdarzenia). Dlatego `setTimeout(…, 0)` wykona się po obietnicy.
 
+![Animacja: zwykły kod wypisuje 1 i 4, potem mikrozadanie z obietnicy wypisuje 3, a na końcu makrozadanie z timera wypisuje 2](#wizualizacja-petla-zdarzen)
+
 ## Callback — styl dawny
 
 ```javascript

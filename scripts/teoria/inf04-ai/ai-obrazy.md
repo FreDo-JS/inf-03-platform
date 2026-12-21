@@ -105,6 +105,8 @@ jadro_wyostrz = np.array([[0, -1, 0],
 ostry = cv2.filter2D(img, -1, jadro_wyostrz)
 ```
 
+![Animacja: jądro 3 na 3 przesuwa się po pikselach i z dziewięciu sąsiadów liczy jasność nowego piksela](#wizualizacja-filtr-obrazu)
+
 ## Krawędzie i kontury
 
 ```python

@@ -35,6 +35,8 @@ do {
 
 Idealna do **walidacji danych** — trzeba najpierw zapytać, potem sprawdzić.
 
+![Animacja: w pętlach for, while i do…while podświetla się właśnie wykonywana część, a obok widać wartość i, wynik warunku i ekran](#wizualizacja-petle)
+
 ## break i continue
 
 ```cpp

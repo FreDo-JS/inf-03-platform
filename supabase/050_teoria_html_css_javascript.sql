@@ -638,6 +638,8 @@ const pozycje = document.getElementsByClassName("poz");  // po klasie
 
 `getElementById("tytul")` — sama nazwa, a `querySelector("#tytul")` — selektor CSS z `#`. Gdy elementu nie ma, wynik to `null`.
 
+![Rysunek: strona HTML jako drzewo elementów, w którym podświetla się to, co zwraca wybrane polecenie, na przykład querySelector](#wizualizacja-drzewo-dom)
+
 ## Zmiana treści, stylu i atrybutów
 
 ```javascript

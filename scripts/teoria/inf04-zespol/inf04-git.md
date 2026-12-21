@@ -125,6 +125,8 @@ logowanie                ●──●──●  feature/koszyk
 
 Popularne strategie: **GitHub Flow** (main + krótkie gałęzie funkcji), **Git Flow** (main, develop, feature, release, hotfix), **trunk-based development** (bardzo krótkie gałęzie, częste scalanie).
 
+![Animacja: gałąź feature/koszyk odchodzi od main, rośnie o kolejne commity i wraca do main przez pull request](#wizualizacja-galezie-git)
+
 ### Ochrona gałęzi main
 
 Zablokowanie bezpośredniego `push` do `main`, wymagany pull request z co najmniej jednym zatwierdzeniem i przechodzącymi testami.

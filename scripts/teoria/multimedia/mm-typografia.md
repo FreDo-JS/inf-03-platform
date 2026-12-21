@@ -11,6 +11,8 @@
 
 Zasada: **najwyżej 2 kroje** na stronę (np. jeden do nagłówków, drugi do treści).
 
+![Rysunek: litera T ze stopkami i bez stopek oraz ten sam tekst krojem szeryfowym, bezszeryfowym, monospace i ozdobnym](#wizualizacja-kroje-pisma)
+
 ## Właściwości CSS
 
 ```css

@@ -13,6 +13,8 @@
 
 Im niżej w tabeli, tym szybciej algorytm przestaje być używalny przy dużych danych.
 
+![Rysunek: wykres liczby operacji dla złożoności od O(1) do O(2ⁿ), im wyższa klasa, tym szybciej krzywa rośnie](#wizualizacja-zlozonosc)
+
 ## Jak ją odczytać z kodu
 
 - **Jedna pętla** po n elementach → O(n).

@@ -127,6 +127,8 @@ Selekcję cech wykonuje się na danych **treningowych** (najlepiej w Pipeline z 
 | **dobre dopasowanie** | dobry | dobry (podobny) | — |
 | **przeuczenie** | bardzo dobry | wyraźnie gorszy | prostszy model, mniej cech, więcej danych, regularyzacja, wczesne zatrzymanie |
 
+![Rysunek: prosta, łagodna krzywa i kręta linia przez wszystkie punkty, czyli niedouczenie, dobre dopasowanie i przeuczenie](#wizualizacja-przeuczenie)
+
 ## Na egzaminie
 
 - Macierz pomyłek: TP, FP (fałszywy alarm), FN (przeoczenie), TN.

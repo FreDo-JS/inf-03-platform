@@ -120,6 +120,8 @@ static string Cezar(string tekst, int k)
 
 Słabość: tylko **25 kluczy** — łamie się go **atakiem brute force** (sprawdzenie wszystkich przesunięć) albo **analizą częstości** liter (najczęstsza litera szyfrogramu odpowiada najczęstszej literze języka).
 
+![Animacja: dwa koła z alfabetem przesuniętym o klucz k pokazują, jak każda litera zamienia się na inną](#wizualizacja-szyfr-cezara)
+
 ## Szyfry przestawieniowe (transpozycyjne)
 
 Litery zostają te same, zmienia się ich **kolejność**.

@@ -865,6 +865,8 @@ Odległości między miastami A, B, C, D:
 
 Najbliższy sąsiad od A: A → B (10) → D (25) → C (30) → A (15) = **80**. Optymalna trasa A → B → D → C → A też ma 80 — tu heurystyka trafiła, ale nie zawsze tak jest. Wynik zależy też od **miasta startowego**; prosta poprawa to uruchomić heurystykę z każdego miasta i wziąć najlepszy wynik.
 
+![Animacja: na mapie siedmiu polskich miast trasa zawsze biegnie do najbliższego nieodwiedzonego miasta, a na końcu jest porównana z najkrótszą](#wizualizacja-komiwojazer)
+
 ### Ulepszanie trasy — 2-opt
 
 Bierzemy dwie krawędzie trasy, „rozplątujemy” je (odwracamy fragment między nimi) i zostawiamy zmianę, jeśli trasa się skróciła. Powtarzamy, dopóki są poprawy. Usuwa skrzyżowania trasy.
@@ -1046,6 +1048,8 @@ static string Cezar(string tekst, int k)
 **ROT13** to szyfr Cezara z k = 13 — zaszyfrowanie dwa razy przywraca tekst.
 
 Słabość: tylko **25 kluczy** — łamie się go **atakiem brute force** (sprawdzenie wszystkich przesunięć) albo **analizą częstości** liter (najczęstsza litera szyfrogramu odpowiada najczęstszej literze języka).
+
+![Animacja: dwa koła z alfabetem przesuniętym o klucz k pokazują, jak każda litera zamienia się na inną](#wizualizacja-szyfr-cezara)
 
 ## Szyfry przestawieniowe (transpozycyjne)
 
@@ -1263,6 +1267,8 @@ Zaproponowany przez Barry'ego Boehma. Projekt przechodzi **kolejne pętle spiral
 | elastyczny wobec zmian | nieopłacalny w małych projektach |
 
 Kiedy: duże, drogie, ryzykowne projekty (systemy bankowe, wojskowe, nowe technologie).
+
+![Animacja: projekt idzie po spirali od środka i w każdej pętli przechodzi przez cele, analizę ryzyka, realizację i ocenę klienta](#wizualizacja-model-spiralny)
 
 ## Model z prototypem (prototypowanie)
 
@@ -1603,6 +1609,8 @@ static void InOrder(WezelBST? w)
 ```
 
 Przejście in-order drzewa BST zawsze daje wartości **rosnąco** — to częste pytanie egzaminacyjne. Post-order wykorzystuje się m.in. do usuwania drzewa (najpierw dzieci, potem rodzic) i obliczania wyrażeń.
+
+![Animacja: wstawianie liczb 8, 3, 10, 1, 6, 14, 4, 7 do drzewa BST oraz kolejność węzłów w przejściach in-order, pre-order, post-order i BFS](#wizualizacja-drzewo-bst)
 
 ## Kopiec (dla porządku)
 
@@ -2169,6 +2177,8 @@ peek() → 7                   stos: [3, 7]
 enqueue(3) enqueue(7) enqueue(1)  kolejka: przód → [3, 7, 1]
 dequeue() → 3                     kolejka: [7, 1]
 ```
+
+![Animacja: liczby 3, 7 i 1 trafiają na stos i do kolejki, ze stosu pierwsza wychodzi 1, a z kolejki 3](#wizualizacja-stos-kolejka)
 
 ## Implementacja stosu na tablicy (C#)
 

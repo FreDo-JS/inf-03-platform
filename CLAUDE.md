@@ -66,6 +66,7 @@ CHECK-i i funkcje. **Każda zmiana w `supabase/*.sql` musi mieć pokrycie w `tes
 | `060_praktyka_atlas_drzew.sql` | zadanie „Atlas drzew (HTML/CSS/JS)” — część HTML/CSS/JS arkusza INF.03-11-26.06-SG (czerwiec 2026), 90 min, 69 testów = 69 pkt (W1–W21, C1–C36, J1–J12). Skrypt jest w `<script>` na stronie, bo arkusz nie wymienia pliku .js, a zadanie dochodzi do limitu 15 plików; `iglaste.png` i `owocowe.png` celowo nie są dołączone (wystarczy odsyłacz). Zdjęcia: `scripts/praktyka/atlas-drzew/`. **Plik generowany**: `node scripts/praktyka/atlas-drzew.mjs` |
 | `061_praktyka_salon_rowerowy.sql` | zadanie „Salon rowerowy (HTML/CSS/JS)” — część HTML/CSS/JS arkusza INF.03-12-26.06-SG (czerwiec 2026), 90 min, 80 testów = 80 pkt (W1–W32, C1–C38, J1–J10), czyli równo limit testów. Ilustracja 4 w arkuszu CKE pokazuje wynik niezgodny ze wzorem z treści (20 zamiast 22 cali); testy i zrzut trzymają się wzoru. **Plik generowany**: `node scripts/praktyka/salon-rowerowy.mjs`. Wspólny zapis migracji i krótkie zapisy testów dla 059–061: `scripts/praktyka/arkusz-sql.mjs`. Szkic układu na planszy: `a \| b` to bloki obok siebie, `a / b` to bloki jeden pod drugim w tej samej kolumnie |
 | `062_wizualizacje_teorii.sql` | znaczniki 17 animacji i rysunków w 15 notatkach teorii (`![Opis](#wizualizacja-<id>)`). Tylko **dokłada** znacznik przed wskazanym nagłówkiem, więc poprawki nauczyciela zostają, a ponowne wgranie nic nie zmienia. Kolejność względem wdrożenia aplikacji dowolna: stara wersja pomija znacznik. Celowo bez `_teoria_` na początku nazwy (te pliki `tests/sql/teoria.mjs` odtwarza generatorem notatek). **Plik generowany**: `node scripts/teoria/wizualizacje.mjs` |
+| `063_wizualizacje_teorii_2.sql` | druga paczka: 29 znaczników w 28 notatkach (INF.03 i INF.04), te same zasady co 062. **Plik generowany** tym samym poleceniem; podział na paczki: `PACZKI` w `scripts/teoria/wizualizacje.mjs` |
 | `051_praktyka_sklep_meblowy.sql` | zadanie „Sklep meblowy (HTML/CSS/JS)” — witryna z arkusza INF.03 z czerwca 2024 („Nasz zespół”) na motywie sklepu meblowego, 90 min. **Każdy myślnik arkusza = 1 pkt**: 54 testy + 2 kryteria (W7 układ, J9 nazewnictwo); myślniki z kilkoma właściwościami CSS rozbite na osobne. Numer myślnika (W1, C12, J3…) jest na początku nazwy testu. Selektory testów celowo nie zależą od znaczników bloków (`main h2`, `blockquote:nth-of-type(n)`, `:has(> blockquote)`), żeby `<div>` zamiast `<section>` kosztował tylko W6/W10. **Plik generowany**: `node scripts/praktyka/sklep-meblowy.mjs`; wzorzec 54/54, start 1/54 (sprawdzone w Firefoksie na `runnerScript`) |
 | `047_praktyka_zero_jedynkowo.sql` | ocena zero-jedynkowa: **każdy test i kryterium = 1 pkt** (spełnia / nie spełnia). Przelicza stare oceny prac (automat i korekta: zaliczony = 1; kryterium: ≥ połowa punktów = 1), ustawia 1 pkt w zadaniach, liczy procenty od nowa; wyzwalacz `practical_tasks_points_one` ustawia 1 pkt przy każdym zapisie zadania (dlatego ponowne wgranie 007/017/027/038 z wagami się nie wywraca) |
 | `046_praktyka_ocena_kolezenska.sql` | ocenianie koleżeńskie w praktyce: `practical_sessions.peer_review`, tabela `practical_peer_reviews` (tylko nauczyciel), `practical_peer_state` / `practical_peer_submit` dla ucznia (token podejścia). Ocena nie wpływa na wynik; szczegóły w sekcji „Praktyka: ocenianie koleżeńskie” |
@@ -390,16 +391,16 @@ numerem migracji, kilka działów naraz rozdzielasz przecinkiem. Nazwy plików `
 podtematów; `node scripts/teoria/lista-inf04.mjs` wypisuje działy i podtematy INF.04 po wszystkich migracjach
 (PGlite) i zaznacza, które mają już plik z teorią — przydaje się, gdy do mapy dojdą nowe podtematy. Nie zmieniaj już wgranych plików inaczej niż przez generator.
 
-### Animacje i rysunki w teorii (062)
+### Animacje i rysunki w teorii (062, 063)
 
 Notatka zawiera sam znacznik w osobnym akapicie: `![Opis](#wizualizacja-<id>)`. `TheoryMarkdown` zamienia go na komponent
 z `components/teoria/wizualizacje/` (nic nie jest pobierane z zewnątrz, działa bez internetu); nieznany identyfikator
-i zwykły obrazek nie pokazują nic. Kroki animacji liczą czyste funkcje w `lib/teoria/kroki.ts` (testy: `tests/js/teoria-wizualizacje.test.mjs`).
+i zwykły obrazek nie pokazują nic. Kroki animacji liczą czyste funkcje w `lib/teoria/kroki.ts` i `kroki2.ts` (testy: `tests/js/teoria-wizualizacje.test.mjs` i `teoria-wizualizacje2.test.mjs`).
 
 Nowa wizualizacja: identyfikator w `lib/teoria/wizualizacje.ts` → komponent i wpis w `index.tsx` (`dynamic` z opcjami
 wpisanymi wprost w każdym wywołaniu, inaczej build się wywraca) → znacznik w `.md`, tuż przed
-nagłówkiem → `node scripts/teoria/wizualizacje.mjs` (sam znajduje znaczniki w `.md`; 062 można wgrać ponownie, dołoży
-tylko brakujące) → generator działu od nowa. Zasady:
+nagłówkiem → `node scripts/teoria/wizualizacje.mjs` (sam znajduje znaczniki w `.md`; lista 062 jest zamknięta,
+nowe trafiają do ostatniej paczki, a gdy ta jest już na produkcji, dodaj kolejną w `PACZKI`) → generator działu od nowa. Zasady:
 
 - przyciski odtwórz / pauza / krok z `wspolne.tsx`; przy ograniczonym ruchu w systemie (`useMniejRuchu`) bez ruchu;
 - stała wysokość między krokami, żeby tekst pod spodem nie skakał; szerokość 375 px bez przewijania w bok;

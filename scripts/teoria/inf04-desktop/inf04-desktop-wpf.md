@@ -105,6 +105,8 @@ Różnica nazw względem WinForms: tekst przycisku i etykiety to **`Content`**, 
 
 Rozmiary: liczba (jednostki niezależne od rozdzielczości, 1/96 cala), `Auto`, `*` (proporcjonalnie). Wyrównanie: `HorizontalAlignment`, `VerticalAlignment` (`Left`, `Center`, `Right`, `Stretch`).
 
+![Rysunek: rozmieszczenie elementów w panelach Grid, StackPanel, WrapPanel, DockPanel, Canvas i UniformGrid przy różnej szerokości okna](#wizualizacja-uklady-wpf)
+
 ## Kontrolki WPF a WinForms
 
 | WinForms | WPF | Uwagi |

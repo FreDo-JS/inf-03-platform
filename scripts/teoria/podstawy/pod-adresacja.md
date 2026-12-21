@@ -34,6 +34,8 @@ Adresów prywatnych nie widać w internecie — router zamienia je na publiczny 
 
 Najważniejsze rekordy: **A** (nazwa → IPv4), **AAAA** (nazwa → IPv6), **CNAME** (alias), **MX** (serwer poczty).
 
+![Animacja: komputer pyta serwer DNS o www.szkola.pl, dostaje adres 185.12.34.56 i łączy się z nim bezpośrednio](#wizualizacja-dns)
+
 ## Przepustowość
 
 Ilość danych na sekundę, w **bitach**: kb/s, Mb/s, Gb/s. Czas pobrania = rozmiar w bitach ÷ przepustowość. Plik 50 MB przy 100 Mb/s: 50 × 8 = 400 Mb, czyli ok. 4 s.

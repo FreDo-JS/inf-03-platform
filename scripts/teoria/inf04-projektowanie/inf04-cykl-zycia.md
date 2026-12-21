@@ -48,6 +48,8 @@ Zaproponowany przez Barry'ego Boehma. Projekt przechodzi **kolejne pętle spiral
 
 Kiedy: duże, drogie, ryzykowne projekty (systemy bankowe, wojskowe, nowe technologie).
 
+![Animacja: projekt idzie po spirali od środka i w każdej pętli przechodzi przez cele, analizę ryzyka, realizację i ocenę klienta](#wizualizacja-model-spiralny)
+
 ## Model z prototypem (prototypowanie)
 
 Najpierw powstaje **szybki prototyp** — makieta interfejsu lub uproszczona wersja programu. Klient go ogląda i zgłasza uwagi, dzięki czemu precyzują się wymagania. Potem:

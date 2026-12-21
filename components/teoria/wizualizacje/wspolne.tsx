@@ -9,7 +9,7 @@ export function Ramka({ tytul, opis, children }: { tytul: string; opis: string; 
     <figure
       aria-label={opis}
       data-wizualizacja=""
-      className="my-5 overflow-hidden rounded-xl border border-line bg-panel2/60 text-sm text-fg"
+      className="my-5 overflow-hidden rounded-xl border border-line bg-panel2/60 text-sm text-fg [font-variant-ligatures:none]"
     >
       <figcaption className="border-b border-line px-4 py-2.5 text-xs font-semibold text-accent2">{tytul}</figcaption>
       <div className="space-y-3.5 p-4">{children}</div>
@@ -67,6 +67,58 @@ export function Legenda({ pozycje }: { pozycje: readonly { kolor: string; nazwa:
   );
 }
 
+/** Kod z podświetloną linią. Długie linie się zawijają, żeby nic nie przewijało się w bok. */
+export function Kod({ linie, aktywna = null }: { linie: readonly ReactNode[]; aktywna?: number | null }) {
+  return (
+    <div className="rounded-lg bg-[#1a1b26] py-2 font-mono text-xs leading-relaxed">
+      {linie.map((l, i) => (
+        <div
+          key={i}
+          className={`whitespace-pre-wrap break-words border-l-2 px-3 transition-colors ${
+            i === aktywna ? "border-warn bg-warn/15" : "border-transparent"
+          }`}
+        >
+          {l}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Suwak({
+  nazwa,
+  wartosc,
+  min,
+  max,
+  skok = 1,
+  pokaz,
+  onZmiana,
+}: {
+  nazwa: string;
+  wartosc: number;
+  min: number;
+  max: number;
+  skok?: number;
+  pokaz: string;
+  onZmiana: (x: number) => void;
+}) {
+  return (
+    <label className="flex items-center gap-3 text-xs">
+      <span className="shrink-0 text-muted">{nazwa}</span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={skok}
+        value={wartosc}
+        onChange={(e) => onZmiana(Number(e.target.value))}
+        className="min-w-0 flex-1 accent-[#2de2c1]"
+      />
+      <span className="min-w-[3rem] text-right font-mono tabular-nums">{pokaz}</span>
+    </label>
+  );
+}
+
 /** Odtwarzanie krok po kroku. Nic nie rusza samo, uczeń zawsze zaczyna przyciskiem. */
 export function useOdtwarzacz(ile: number, ms = 1300) {
   const [krokSurowy, setKrok] = useState(0);
@@ -102,7 +154,7 @@ export function useOdtwarzacz(ile: number, ms = 1300) {
 export function Sterowanie({ o, opis }: { o: ReturnType<typeof useOdtwarzacz>; opis: string }) {
   return (
     <div className="space-y-2.5">
-      <div aria-live={o.gra ? "off" : "polite"} className="min-h-[3.1rem] rounded-lg border border-line bg-bg/60 px-3 py-2 leading-snug">
+      <div aria-live={o.gra ? "off" : "polite"} className="min-h-[4.75rem] sm:min-h-[3.6rem] rounded-lg border border-line bg-bg/60 px-3 py-2 leading-snug">
         {opis}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">

@@ -91,6 +91,8 @@ Każda składowa 0–255: biały `rgb(255, 255, 255)` = `#FFFFFF`, czarny `#0000
 - **Stratna (JPG)** — usuwa szczegóły, których oko prawie nie widzi. Każde ponowne zapisanie JPG pogarsza jakość. Przy ostrych krawędziach i napisach pojawiają się „artefakty” (rozmyte obwódki).
 - **Bezstratna (PNG)** — odtwarza obraz co do piksela; pliki ze zdjęciami są jednak dużo większe niż JPG.
 
+![Rysunek: ten sam obrazek jako PNG i jako JPG, przy małej jakości wokół liter pojawiają się zniekształcenia](#wizualizacja-kompresja-jpg)
+
 ## Jak wybrać
 
 | Grafika | Format |
@@ -240,6 +242,8 @@ Czyli: **autor, tytuł, licencja (z linkiem), źródło**, a jeśli zmieniałeś
 | **GIF** | tylko „tak/nie” dla piksela — postrzępione krawędzie na kolorowym tle |
 | **SVG** | pełna |
 | **JPG** | **brak** — przezroczyste miejsca zamienią się w kolor (zwykle biały) |
+
+![Rysunek: to samo logo z cieniem jako PNG ma miękkie krawędzie, jako GIF postrzępione, a jako JPG biały prostokąt wokół](#wizualizacja-przezroczystosc)
 
 ## Kiedy PNG, a kiedy JPG
 
@@ -400,6 +404,8 @@ Suwak 0–100% w oknie warstw. 50% — warstwa jest półprzezroczysta; przydaje
 | **Ekran** (Screen) | rozjaśnia, czarny znika | światło, poświata |
 | **Nakładka** (Overlay) | zwiększa kontrast: ciemne ciemniej, jasne jaśniej | podbicie kontrastu, tekstury |
 | **Różnica** | odejmuje kolory | porównanie dwóch wersji obrazu |
+
+![Rysunek: napis, półprzezroczysty pasek i zdjęcie jako trzy warstwy, które można ukrywać i mieszać różnymi trybami](#wizualizacja-warstwy)
 
 ## Przykład: napis na zdjęciu
 
@@ -625,6 +631,8 @@ HTTP domyślnie działa na porcie **80**, HTTPS na **443**.
 3. Strony uzgadniają wspólny **klucz sesji** (kryptografia asymetryczna służy tylko do bezpiecznego uzgodnienia).
 4. Dalej dane szyfruje się szybkim szyfrem **symetrycznym** tym kluczem.
 
+![Animacja: serwer wysyła certyfikat, przeglądarka go sprawdza, strony uzgadniają klucz sesji i dalej rozmawiają szyfrem symetrycznym](#wizualizacja-https)
+
 ## Certyfikat
 
 - Zawiera m.in. domenę, właściciela, klucz publiczny, okres ważności i podpis urzędu certyfikacji.
@@ -746,6 +754,8 @@ $wynik = mysqli_stmt_get_result($zap);
 3. Typy parametrów: `s` — tekst, `i` — liczba całkowita, `d` — zmiennoprzecinkowa, `b` — dane binarne.
 
 To samo w PDO: `$db->prepare("… WHERE login = :login")` i `execute(["login" => $login])`.
+
+![Animacja: wpisany w formularzu tekst staje się częścią zapytania SQL, a w zapytaniu przygotowanym zostaje zwykłą wartością](#wizualizacja-sql-injection)
 
 ## Dodatkowe zabezpieczenia
 
