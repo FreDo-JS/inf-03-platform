@@ -117,9 +117,10 @@ export function PracticeWorkspace({ task }: { task: PracticeTask }) {
       files,
       resultToken: "",
       tabSwitchCount: 0,
+      leavesUsed: 0,
       lastSavedAt: null,
       endedReason: null,
-      session: { id: "cwiczenie", status: "active", allowPaste: true, minutes: 0, startedAt: null, endsAt: null, serverNow: "" },
+      session: { id: "cwiczenie", status: "active", allowPaste: true, minutes: 0, startedAt: null, endsAt: null, serverNow: "", leaveLimit: 0 },
       task: {
         id: task.id,
         title: task.title,

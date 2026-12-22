@@ -47,9 +47,11 @@ Stack: Next.js 15 (App Router) · TypeScript (strict) · Tailwind CSS · Supabas
    - `supabase/044_teoria_sql.sql` — teoria do wszystkich podtematów działu „Bazy danych i SQL” (przycisk **Teoria** na mapie)
    - `supabase/062_wizualizacje_teorii.sql` — animacje i rysunki w teorii (uruchom po plikach z teorią; działa z wersją aplikacji, która je zawiera)
    - `supabase/063_wizualizacje_teorii_2.sql` — druga partia animacji i rysunków (te same zasady co 062)
+   - `supabase/064_sprawdzian_bez_utraty_pracy.sql` — zapis testu w trakcie, powrót po odświeżeniu, przywracanie pracy, limit PIN-ów na urządzenie
 
-   Masz już bazę z poprzedniej wersji? Uruchom brakujące migracje (`002…`, `003…`) — nic nie nadpisują,
-   a ponowne uruchomienie niczego nie duplikuje.
+   Masz już bazę z poprzedniej wersji? Uruchom tylko **brakujące** migracje, po kolei. Ważne: gdy masz już `064`,
+   nie uruchamiaj ponownie `002`, `006` ani `057` (odtworzyłyby stare wejście do testu i praktyki).
+   Jeśli to się zdarzy, uruchom jeszcze raz `064`.
 2. **Auth** (Authentication → Sign In / Providers):
    - załóż konta nauczycieli ręcznie: Authentication → Users → *Add user* (e-mail + hasło).
    - **nadaj im uprawnienia** — od migracji 008 samo zalogowanie nie wystarczy, konto musi być
@@ -124,14 +126,14 @@ supabase/          schema.sql, seed.sql
 | Kod ucznia (`public/sandbox.html`) | osobny dokument z własną, luźną CSP i `connect-src 'none'`; praca ucznia w zagnieżdżonej ramce `sandbox` (origin null) |
 | `middleware.ts` | sesja weryfikowana przez `getUser()`; `/admin` bez sesji → `/admin/login` |
 | Moduł Praktyka (RLS) | anon **nie ma** dostępu do żadnej tabeli modułu — tylko funkcje `SECURITY DEFINER` z tokenem podejścia (hash SHA-256 w bazie, token w `sessionStorage`) |
-| Praktyka: limity | 10 prób PIN-u na minutę z IP, nazwy plików z listy zadania, 200 KB na plik i 1 MB na projekt, limit zdarzeń na podejście |
+| Praktyka: limity | błędne PIN-y: 10 na minutę z jednego urządzenia i 100 z jednego adresu (cała szkoła wychodzi z jednego adresu, więc wspólny niski limit blokowałby klasę), nazwy plików z listy zadania, 200 KB na plik i 1 MB na projekt, limit zdarzeń na podejście |
 | Uruchamianie kodu ucznia | iframe `sandbox` bez `allow-same-origin`, komunikacja tylko przez `postMessage` ze sprawdzaniem źródła; w panelu kod pokazujemy w Monaco (read-only) |
 | Eksport CSV | wartości zaczynające się od `=`, `+`, `-`, `@` poprzedzone apostrofem (formula injection) |
 | **Lista adminów** (008) | uprawnienia ma tylko konto wpisane do `admins`; samo zalogowanie nie wystarcza, dopisać się przez API nie można |
 | **Ocena bez JS ucznia** (008) | testy strukturalne biegną z wyłączonymi skryptami ucznia; przy teście interakcyjnym dwa zgłoszenia wyniku = wykryta manipulacja i 0 pkt |
 | Realtime na `tests` | publikowane tylko kolumny publiczne — treść pytań nie wychodzi w zdarzeniu realtime |
 | **Zegar egzaminu** (009) | termin liczy baza (`quiz_time`, `practical_time`), klient synchronizuje się co 15–20 s; przestawienie zegara w systemie nic nie daje |
-| **Nadzór** (`useProctorGuard`) | karta, **fokus okna** i pełny ekran — wspólnie dla części teoretycznej i praktycznej; obie wymagają pełnego ekranu |
+| **Nadzór** (`useProctorGuard`) | karta, **fokus okna** i pełny ekran — wspólnie dla części teoretycznej i praktycznej; obie wymagają pełnego ekranu. Limit opuszczeń ustawia nauczyciel, liczy je baza |
 | **Jedna karta** (`useSingleTabLock`) | egzamin otwarty w drugiej karcie tej przeglądarki jest blokowany (pracuje pierwsza) |
 
 ### Audyt bezpieczeństwa
@@ -167,17 +169,21 @@ Pozwalała ona wstawić dowolny wynik bezpośrednio przez API, z pominięciem PI
   Kolumna z odpowiedziami w pytaniach z parami też jest tasowana. Dane w `tests.questions` zostają bez zmian.
 - **Bez cofania:** nie ma przycisku „Wstecz", a po przejściu dalej odpowiedzi nie da się zmienić.
   Cały quiz działa na jednym adresie, więc Wstecz w przeglądarce wychodzi z testu, a nie cofa pytanie.
-  Wyjście lub odświeżenie przerywa podejście — stanu w połowie nie zapisujemy.
+- **Odświeżenie i awaria nie kończą testu:** odpowiedzi zapisują się w trakcie na serwerze i w przeglądarce. Po powrocie
+  na tym samym komputerze uczeń widzi „Masz rozpoczęty test” i wraca do tego samego pytania. Zegar w tym czasie biegnie.
+  Gdy komputer padł na dobre, nauczyciel ma w *Wynikach* listę „Niedokończone testy” i może ocenić zapisane odpowiedzi.
 - **Pełny ekran:** test otwiera się na pełnym ekranie (jak część praktyczna) i musi w nim pozostać.
   Bez zgody przeglądarki na pełny ekran nie da się zacząć.
 - **Nadzór:** przełączenie karty, **przejście do innego okna** (nawet gdy karta pozostaje widoczna)
-  i wyjście z pełnego ekranu. Pierwsze zdarzenie to ostrzeżenie blokujące odpowiadanie (zegar nie stoi),
-  drugie kończy test natychmiast — także gdy uczeń nie wróci. Pytania bez odpowiedzi liczą się jako błędne.
+  i wyjście z pełnego ekranu. Krótka utrata fokusu (do 3 s, np. powiadomienie systemu) się nie liczy, a na powrót na pełny
+  ekran jest 10 s. Każde opuszczenie to ostrzeżenie blokujące odpowiadanie (zegar nie stoi). Limit ustawiasz przy teście
+  (domyślnie 2, można wyłączyć). Po jego osiągnięciu test jest **wstrzymany**, a Ty decydujesz: „Wpuść z powrotem”
+  albo „Oceń zapisane odpowiedzi”. Pytania bez odpowiedzi liczą się jako błędne.
   W panelu widać kolumnę „Zakończenie" i licznik opuszczeń.
 - **Jedna karta:** otwarcie tego samego testu w drugiej karcie tej przeglądarki jest zablokowane —
   druga karta dostaje komunikat, pierwsza pracuje dalej.
 - **Czas liczy serwer:** odliczanie startuje od terminu podanego przez bazę i jest z nią synchronizowane
-  co 15 s (`quiz_time`). Przestawienie zegara w systemie nic nie daje.
+  co 15 s, razem z zapisem odpowiedzi (`test_draft`). Przestawienie zegara w systemie nic nie daje.
 - **Analiza pytań:** przy wyniku zapisuje się to, co uczeń odpowiedział, więc w panelu widać
   nie tylko ile klasa zdobyła punktów, ale **na czym się wykłada** (migracja 018).
 
@@ -268,8 +274,11 @@ Uwaga: uczeń widzi wtedy definicję testów, więc nie włączaj tego przy zada
 - **Żadnej oceny przez AI.**
 
 **Nadzór nad uczniem** — ten sam hook co w module Testy (`useProctorGuard`): przełączenie karty,
-przejście do innego okna i wyjście z pełnego ekranu. Pierwsze zdarzenie daje ostrzeżenie, drugie oddaje
-pracę (`ended_reason = 'tab_switch'`). Każde zdarzenie trafia do dziennika z rodzajem (`tab_hidden`,
+przejście do innego okna i wyjście z pełnego ekranu. Limit opuszczeń ustawiasz przy tworzeniu sesji (domyślnie 2, można
+wyłączyć): do limitu uczeń dostaje ostrzeżenia, a po jego osiągnięciu praca jest oddawana (`ended_reason = 'tab_switch'`).
+Jeśli to była pomyłka albo zepsuł się komputer, w podglądzie sesji masz **„Przywróć pracę”**: uczeń wraca do edytora z tym, co
+napisał, także na innym komputerze (ten sam PIN i imię, przez 15 minut). „Zakończ sesję” dociera do uczniów w ciągu
+ok. 15 s i zabiera też to, co dopisali po ostatnim zapisie. Każde zdarzenie trafia do dziennika z rodzajem (`tab_hidden`,
 `focus_lost`, `fullscreen_exit`), a licznik prowadzi serwer. Duże wklejenia (≥200 znaków) zapisujemy
 z długością, nazwą pliku i czasem — **bez treści**. Zegar nie zatrzymuje się na czas ostrzeżenia,
 a termin końca jest odpytywany z serwera co 20 s (`practical_time`). Praca może być otwarta tylko

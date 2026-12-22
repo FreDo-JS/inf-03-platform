@@ -181,6 +181,8 @@ export type TestRow = {
   qualification: Qualification;
   created_at: string;
   created_by: string | null;
+  /** po ilu opuszczeniach okna test staje (064); 0 = tylko ostrzeżenia, brak pola = migracja niewgrana */
+  leave_limit?: number;
 };
 
 /** Powód zakończenia podejścia. */
@@ -228,6 +230,44 @@ export type OpenedTest = {
   title: string;
   timeLimitSec: number;
   questions: PublicQuestion[];
+  /** limit opuszczeń okna (064); null = baza bez tej migracji, czyli też bez zapisu w trakcie */
+  leaveLimit: number | null;
+};
+
+/** Stan podejścia prowadzony przez serwer (quiz_time, a od 064 test_draft). */
+export type TestProgress = {
+  serverNow: number;
+  endsAt: number | null;
+  submitted: boolean;
+  tabSwitches: number;
+  leavesUsed: number;
+  leaveLimit: number | null;
+  /** limit opuszczeń przekroczony — test czeka na decyzję nauczyciela */
+  locked: boolean;
+};
+
+/** Powrót do rozpoczętego testu po odświeżeniu strony (test_resume, 064). */
+export type ResumedTest = {
+  test: OpenedTest;
+  testId: string;
+  studentName: string;
+  answers: QuizAnswer[] | null;
+  progress: TestProgress;
+};
+
+/** Test rozpoczęty i nieoddany w panelu nauczyciela (test_sessions_open, 064). */
+export type OpenTestSession = {
+  id: string;
+  studentName: string;
+  testTitle: string;
+  startedAt: string;
+  endsAt: string;
+  savedAt: string | null;
+  answered: number;
+  total: number;
+  tabSwitches: number;
+  resumes: number;
+  locked: boolean;
 };
 
 export type OpenTestFailure = "bad_pin" | "rate_limited" | "not_found";
@@ -272,6 +312,8 @@ type PracticalSessionRowDb = {
   created_at: string;
   // ocenianie koleżeńskie (046) — bez tej migracji kolumny nie ma
   peer_review: boolean;
+  // limit opuszczeń okna (064) — jak wyżej
+  leave_limit: number;
 };
 
 type PracticalPeerReviewRowDb = {
@@ -307,6 +349,9 @@ type PracticalAttemptRowDb = {
   final_percent: number | null;
   published_at: string | null;
   created_at: string;
+  // 064: od której liczby opuszczeń liczymy limit i do kiedy wolno wrócić tym samym imieniem
+  leave_base: number;
+  rejoin_until: string | null;
 };
 
 type Table<Row, Insert, Update = Partial<Insert>> = {
@@ -349,7 +394,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
         },
-        { title?: string; time_limit?: number; questions?: Json; qualification?: Qualification }
+        { title?: string; time_limit?: number; questions?: Json; qualification?: Qualification; leave_limit?: number }
       >;
       attempts: Table<
         AttemptRow,
@@ -400,7 +445,7 @@ export type Database = {
         Returns: Json;
       };
       open_test: {
-        Args: { p_test_id: string; p_pin: string };
+        Args: { p_test_id: string; p_pin: string; p_device?: string };
         Returns: Json;
       };
       begin_session: {
@@ -415,11 +460,11 @@ export type Database = {
         Args: { p_test_id: string; p_pin?: string | null };
         Returns: string;
       };
-      practical_join: { Args: { p_pin: string; p_name: string }; Returns: Json };
+      practical_join: { Args: { p_pin: string; p_name: string; p_device?: string }; Returns: Json };
       practical_state: { Args: { p_token: string }; Returns: Json };
       practical_save: { Args: { p_token: string; p_files: Json }; Returns: Json };
       practical_event: { Args: { p_token: string; p_type: string; p_details?: Json }; Returns: Json };
-      practical_submit: { Args: { p_token: string; p_files: Json; p_reason?: string }; Returns: Json };
+      practical_submit: { Args: { p_token: string; p_files: Json | null; p_reason?: string }; Returns: Json };
       practical_result: { Args: { p_result_token: string }; Returns: Json };
       practical_practice_list: { Args: Record<string, never>; Returns: Json };
       practical_practice_task: { Args: { p_task_id: string }; Returns: Json };
@@ -433,6 +478,14 @@ export type Database = {
       set_my_display_name: { Args: { p_name: string }; Returns: string };
       quiz_time: { Args: { p_session_id: string }; Returns: Json };
       practical_time: { Args: { p_token: string }; Returns: Json };
+      // sprawdzian bez utraty pracy (064)
+      practical_late_files: { Args: { p_token: string; p_files: Json }; Returns: Json };
+      practical_reopen_attempt: { Args: { p_attempt_id: string }; Returns: Json };
+      test_draft: { Args: { p_session_id: string; p_answers?: Json; p_tab_switches?: number }; Returns: Json };
+      test_resume: { Args: { p_session_id: string }; Returns: Json };
+      test_sessions_open: { Args: Record<string, never>; Returns: Json };
+      test_session_allow: { Args: { p_session_id: string }; Returns: Json };
+      test_session_grade: { Args: { p_session_id: string }; Returns: Json };
       // ocenianie koleżeńskie (046)
       practical_peer_state: { Args: { p_token: string }; Returns: Json };
       practical_peer_submit: { Args: { p_token: string; p_checks: Json; p_comment?: string }; Returns: Json };

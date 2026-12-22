@@ -10,18 +10,27 @@ export const PROCTOR_LABEL: Record<ProctorKind, string> = {
   fullscreen: "wyjście z trybu pełnoekranowego",
 };
 
+/** Powiadomienie systemu potrafi zabrać fokus na moment — liczy się dopiero dłuższa nieobecność. */
+const FOCUS_GRACE_MS = 3000;
+/** Tyle czasu jest na powrót na pełny ekran (przypadkowy Esc albo F11). */
+export const FULLSCREEN_GRACE_SEC = 10;
+
+const hasLeft = (): boolean =>
+  document.hidden || (!document.hasFocus() && !(document.activeElement instanceof HTMLIFrameElement));
+
 /**
  * Nadzór nad uczniem w trakcie podejścia — wspólny dla części teoretycznej
  * (moduł Testy) i praktycznej.
  *
  * Wykrywa trzy sygnały:
- *  - `visibilitychange` → przełączenie karty lub zminimalizowanie okna,
- *  - `blur` okna → przejście do innego okna albo drugiego monitora,
- *    także gdy karta pozostaje widoczna (np. okno obok),
- *  - wyjście z trybu pełnoekranowego.
+ *  - `visibilitychange` → przełączenie karty lub zminimalizowanie okna; liczy się od razu,
+ *  - `blur` okna → przejście do innego okna albo drugiego monitora, także gdy karta
+ *    pozostaje widoczna; liczy się, gdy fokus nie wróci w ciągu 3 s,
+ *  - wyjście z trybu pełnoekranowego; liczy się, gdy uczeń nie wróci w ciągu 10 s.
  *
- * Sygnały lecą seriami (zmiana okna to zwykle blur + visibilitychange), więc
- * zdarzenia z tej samej sekundy liczymy jako jedno naruszenie.
+ * Jedna nieobecność to jedno naruszenie, choćby składała się z kilku sygnałów. Odświeżenie
+ * strony nie jest opuszczeniem. O tym, co z naruszenia wynika (ostrzeżenie, wstrzymanie,
+ * oddanie pracy), decyduje strona wywołująca razem z serwerem — hook tylko zgłasza.
  *
  * UCZCIWE ZASTRZEŻENIE: to wykrywa zachowanie TEJ przeglądarki. Nie wykryje
  * telefonu obok, drugiego komputera ani kartki pod ławką. To sygnał dla
@@ -29,86 +38,120 @@ export const PROCTOR_LABEL: Record<ProctorKind, string> = {
  */
 export function useProctorGuard({
   active,
-  onLimitExceeded,
   onViolation,
   watchFullscreen = true,
-  limit = 2,
 }: {
   active: boolean;
-  /** po przekroczeniu limitu naruszeń — zwykle natychmiastowe oddanie pracy */
-  onLimitExceeded: (count: number) => void;
-  /** każde naruszenie — np. zgłoszenie zdarzenia na serwer */
-  onViolation?: (kind: ProctorKind, count: number) => void;
+  onViolation: (kind: ProctorKind) => void;
   watchFullscreen?: boolean;
-  limit?: number;
 }) {
-  const countRef = useRef(0);
-  const lastAtRef = useRef(0);
-  const [count, setCount] = useState(0);
   const [showWarning, setShowWarning] = useState(false);
   const [lastKind, setLastKind] = useState<ProctorKind>("tab");
-  const limitRef = useRef(onLimitExceeded);
+  /** sekundy na powrót na pełny ekran; null = nic nie odliczamy */
+  const [fullscreenLeft, setFullscreenLeft] = useState<number | null>(null);
   const violationRef = useRef(onViolation);
 
   useEffect(() => {
-    limitRef.current = onLimitExceeded;
     violationRef.current = onViolation;
-  }, [onLimitExceeded, onViolation]);
+  }, [onViolation]);
 
   useEffect(() => {
     // Nasłuch tylko w trakcie aktywnego podejścia — poza nim (mapa, lista
     // testów, panel) nic się nie dzieje.
     if (!active) return;
 
+    /** trwa nieobecność, która została już policzona */
+    let away = false;
+    /** strona jest właśnie zamykana lub odświeżana — ukrycie karty nic wtedy nie znaczy */
+    let leaving = false;
+    let blurTimer: number | null = null;
+    let fullscreenDeadline: number | null = null;
+
+    const stopFullscreen = () => {
+      fullscreenDeadline = null;
+      setFullscreenLeft(null);
+    };
+
     const register = (kind: ProctorKind) => {
-      const now = Date.now();
-      // blur i visibilitychange przy jednym przełączeniu okna = jedno naruszenie
-      if (now - lastAtRef.current < 1000) return;
-      lastAtRef.current = now;
-
-      countRef.current += 1;
-      setCount(countRef.current);
+      // ostrzeżenie prowadzi z powrotem na pełny ekran, więc osobne odliczanie jest zbędne
+      stopFullscreen();
       setLastKind(kind);
-      violationRef.current?.(kind, countRef.current);
+      setShowWarning(true);
+      violationRef.current(kind);
+    };
 
-      if (countRef.current >= limit) {
-        limitRef.current(countRef.current);
-      } else {
-        // ostrzeżenie pokazujemy od razu: przy zmianie okna karta bywa widoczna
-        setShowWarning(true);
-      }
+    const registerAbsence = (kind: "tab" | "focus") => {
+      if (away || leaving) return;
+      away = true;
+      register(kind);
+    };
+
+    const checkBack = () => {
+      if (!hasLeft()) away = false;
     };
 
     const onVisibility = () => {
-      if (document.hidden) register("tab");
+      if (document.hidden) registerAbsence("tab");
+      else checkBack();
     };
 
     const onBlur = () => {
-      // Fokus w ramce podglądu (iframe) to nadal nasza strona — nie naruszenie.
-      // Dlatego sprawdzamy stan chwilę później, gdy przeglądarka go ustali.
-      window.setTimeout(() => {
-        if (!active) return;
-        if (document.hasFocus()) return;
-        if (document.activeElement instanceof HTMLIFrameElement) return;
-        register("focus");
-      }, 120);
+      if (blurTimer !== null) window.clearTimeout(blurTimer);
+      blurTimer = window.setTimeout(() => {
+        blurTimer = null;
+        if (hasLeft()) registerAbsence(document.hidden ? "tab" : "focus");
+      }, FOCUS_GRACE_MS);
+    };
+
+    const onFocus = () => {
+      if (blurTimer !== null) window.clearTimeout(blurTimer);
+      blurTimer = null;
+      checkBack();
     };
 
     const onFullscreen = () => {
-      if (document.fullscreenElement === null) register("fullscreen");
+      if (document.fullscreenElement !== null) stopFullscreen();
+      else if (!away && !leaving) {
+        fullscreenDeadline = Date.now() + FULLSCREEN_GRACE_SEC * 1000;
+        setFullscreenLeft(FULLSCREEN_GRACE_SEC);
+      }
     };
+
+    const onPageHide = () => {
+      leaving = true;
+    };
+    const onPageShow = () => {
+      leaving = false;
+    };
+
+    const timer = window.setInterval(() => {
+      if (away) checkBack();
+      if (fullscreenDeadline === null) return;
+      const left = Math.ceil((fullscreenDeadline - Date.now()) / 1000);
+      if (left <= 0) register("fullscreen");
+      else setFullscreenLeft(left);
+    }, 500);
 
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
     if (watchFullscreen) document.addEventListener("fullscreenchange", onFullscreen);
     return () => {
+      window.clearInterval(timer);
+      if (blurTimer !== null) window.clearTimeout(blurTimer);
+      setFullscreenLeft(null);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
       if (watchFullscreen) document.removeEventListener("fullscreenchange", onFullscreen);
     };
-  }, [active, watchFullscreen, limit]);
+  }, [active, watchFullscreen]);
 
   const dismissWarning = useCallback(() => setShowWarning(false), []);
 
-  return { count, countRef, showWarning, dismissWarning, lastKind };
+  return { showWarning, dismissWarning, lastKind, fullscreenLeft };
 }

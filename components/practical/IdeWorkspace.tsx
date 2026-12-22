@@ -7,11 +7,10 @@ import { ImageFileView } from "@/components/practical/ImageFileView";
 import { PreviewPane } from "@/components/practical/PreviewPane";
 import { TaskSheet } from "@/components/practical/TaskSheet";
 import { isImageFile, isPreviewImageName, previewImages } from "@/lib/practical/assets";
+import type { SaveStatus } from "@/lib/practical/saver";
 import { formatClock } from "@/lib/tests";
 import type { AttemptState, ProjectFile } from "@/types/practical";
 import { FlaskConical, RotateCcw, User, X } from "lucide-react";
-
-export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 /**
  * Tryb ćwiczeniowy: bez licznika czasu i oddawania pracy, za to z przyciskiem
@@ -50,7 +49,7 @@ const SAVE_LABEL: Record<SaveStatus, string> = {
   idle: "Zapisano",
   saving: "Zapisywanie…",
   saved: "Zapisano",
-  error: "Błąd zapisu",
+  error: "Niezapisane",
 };
 
 export function IdeWorkspace({

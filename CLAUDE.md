@@ -33,7 +33,8 @@ Tailwind 3.4 · Supabase (Postgres + Auth + Realtime) · Vercel.
 npm run dev         # predev kopiuje Monaco do public/monaco
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint .
-npm run test:sql    # 45 zestawów (~1440 asercji) na PGlite, offline, bez Supabase
+npm run test:sql    # 47 zestawów (~1560 asercji) na PGlite, offline, bez Supabase
+npm run test:js     # logika bez bazy (m.in. sprawdzian.test.mjs: ponawianie, zapis, szkic testu, blokada karty)
 npm run vendor      # Monaco + paczka Reacta do public/ (robi to predev/prebuild)
 npm run build
 ```
@@ -67,6 +68,7 @@ CHECK-i i funkcje. **Każda zmiana w `supabase/*.sql` musi mieć pokrycie w `tes
 | `061_praktyka_salon_rowerowy.sql` | zadanie „Salon rowerowy (HTML/CSS/JS)” — część HTML/CSS/JS arkusza INF.03-12-26.06-SG (czerwiec 2026), 90 min, 80 testów = 80 pkt (W1–W32, C1–C38, J1–J10), czyli równo limit testów. Ilustracja 4 w arkuszu CKE pokazuje wynik niezgodny ze wzorem z treści (20 zamiast 22 cali); testy i zrzut trzymają się wzoru. **Plik generowany**: `node scripts/praktyka/salon-rowerowy.mjs`. Wspólny zapis migracji i krótkie zapisy testów dla 059–061: `scripts/praktyka/arkusz-sql.mjs`. Szkic układu na planszy: `a \| b` to bloki obok siebie, `a / b` to bloki jeden pod drugim w tej samej kolumnie |
 | `062_wizualizacje_teorii.sql` | znaczniki 17 animacji i rysunków w 15 notatkach teorii (`![Opis](#wizualizacja-<id>)`). Tylko **dokłada** znacznik przed wskazanym nagłówkiem, więc poprawki nauczyciela zostają, a ponowne wgranie nic nie zmienia. Kolejność względem wdrożenia aplikacji dowolna: stara wersja pomija znacznik. Celowo bez `_teoria_` na początku nazwy (te pliki `tests/sql/teoria.mjs` odtwarza generatorem notatek). **Plik generowany**: `node scripts/teoria/wizualizacje.mjs` |
 | `063_wizualizacje_teorii_2.sql` | druga paczka: 29 znaczników w 28 notatkach (INF.03 i INF.04), te same zasady co 062. **Plik generowany** tym samym poleceniem; podział na paczki: `PACZKI` w `scripts/teoria/wizualizacje.mjs` |
+| `064_sprawdzian_bez_utraty_pracy.sql` | sprawdzian odporny na awarie: limit błędnych PIN-ów na **urządzenie** (10/min praktyka, 20/5 min testy) i osobno na adres (100/min, 150/5 min), `leave_limit` na sesji i teście (0 = bez limitu, domyślnie 2), `practical_reopen_attempt` („Przywróć pracę”), `practical_late_files` (dopiski po „Zakończ sesję”), odpowiedzi testu zapisywane w trakcie (`test_draft`), powrót po odświeżeniu (`test_resume`), test **wstrzymany** zamiast skończonego oraz `test_sessions_open` / `test_session_allow` / `test_session_grade` dla nauczyciela. Można uruchomić ponownie. **Po 064 nie uruchamiaj ponownie 002, 006 ani 057**: odtworzyłyby dwuargumentowe `open_test` / `practical_join` obok nowych i PostgREST nie wiedziałby, którą wybrać. Gdyby się zdarzyło, wystarczy jeszcze raz wgrać 064 |
 | `051_praktyka_sklep_meblowy.sql` | zadanie „Sklep meblowy (HTML/CSS/JS)” — witryna z arkusza INF.03 z czerwca 2024 („Nasz zespół”) na motywie sklepu meblowego, 90 min. **Każdy myślnik arkusza = 1 pkt**: 54 testy + 2 kryteria (W7 układ, J9 nazewnictwo); myślniki z kilkoma właściwościami CSS rozbite na osobne. Numer myślnika (W1, C12, J3…) jest na początku nazwy testu. Selektory testów celowo nie zależą od znaczników bloków (`main h2`, `blockquote:nth-of-type(n)`, `:has(> blockquote)`), żeby `<div>` zamiast `<section>` kosztował tylko W6/W10. **Plik generowany**: `node scripts/praktyka/sklep-meblowy.mjs`; wzorzec 54/54, start 1/54 (sprawdzone w Firefoksie na `runnerScript`) |
 | `047_praktyka_zero_jedynkowo.sql` | ocena zero-jedynkowa: **każdy test i kryterium = 1 pkt** (spełnia / nie spełnia). Przelicza stare oceny prac (automat i korekta: zaliczony = 1; kryterium: ≥ połowa punktów = 1), ustawia 1 pkt w zadaniach, liczy procenty od nowa; wyzwalacz `practical_tasks_points_one` ustawia 1 pkt przy każdym zapisie zadania (dlatego ponowne wgranie 007/017/027/038 z wagami się nie wywraca) |
 | `046_praktyka_ocena_kolezenska.sql` | ocenianie koleżeńskie w praktyce: `practical_sessions.peer_review`, tabela `practical_peer_reviews` (tylko nauczyciel), `practical_peer_state` / `practical_peer_submit` dla ucznia (token podejścia). Ocena nie wpływa na wynik; szczegóły w sekcji „Praktyka: ocenianie koleżeńskie” |
@@ -696,8 +698,26 @@ użytkownika, **przed** wywołaniem `begin_session`. Odwrotna kolejność = gest
 fullscreen odrzucony, sesja już spalona, uczeń w pętli PIN-u. Zegar ma lokalny fallback,
 gdyby `quiz_time` nie odpowiedział.
 
-**Nadzór**: `useProctorGuard` (visibilitychange + blur z filtrem na iframe + fullscreenchange,
-dedupe 1 s, limit 2 przewinień) i `useSingleTabLock` (heartbeat w localStorage co 2 s).
+**Nadzór**: `useProctorGuard` tylko **zgłasza** opuszczenia: ukrycie karty od razu, utrata fokusu po 3 s
+(powiadomienie systemu nie może nikogo ukarać), wyjście z pełnego ekranu po 10 s odliczania; jedna nieobecność =
+jedno zdarzenie, odświeżenie strony się nie liczy. **Limit i licznik są w bazie** (`leave_limit`, 064), a po jego
+osiągnięciu nic nie ginie: praktyka jest oddana i nauczyciel ma „Przywróć pracę”, test jest wstrzymany i nauczyciel
+ma „Wpuść z powrotem” / „Oceń zapisane odpowiedzi”. `leave_base` daruje dotychczasowe opuszczenia bez kasowania historii.
+`useSingleTabLock` + `lib/tabLock.ts`: heartbeat w localStorage co 2 s, pracuje karta, która zaczęła pierwsza.
+
+**Sprawdzian nie może zgubić pracy (064).** Zasady, których nie wolno cofnąć:
+- `lib/exam.ts` rozstrzyga, czy błąd jest ostateczny. **Token ucznia i szkic testu kasujemy wyłącznie po odpowiedzi serwera,
+  że podejścia nie ma** — nigdy po błędzie sieci, 5xx albo limicie zapytań. Reszta błędów = ponawiamy z `retryDelayMs`
+  (1, 2, 4, 8, 15 s, losowo ±50%), bo cała klasa ponawiająca w tej samej sekundzie znów kładzie serwer.
+- `lib/practical/saver.ts`: „zapisano” pokazujemy tylko wtedy, gdy serwer potwierdził **dokładnie tę** wersję plików;
+  `throttled` to nie jest zapis. Zapis 3 s po ostatniej zmianie, a przy ciągłym pisaniu najdalej co 15 s.
+- `lib/practical/localWork.ts` i `lib/testDraft.ts` trzymają kopię w `localStorage` tego komputera (praca do 12 h, test do 5 min
+  po czasie). Kopia jest zapasem: czas, licznik opuszczeń i ocenę zawsze podaje serwer.
+- Koniec czasu: oddanie rozłożone losowo na 3 s, żeby 30 osób nie wysłało kompletu plików naraz.
+- `lib/practical/monitor.ts`: podgląd sesji pobiera wiersze **stronami po 1000, w stałej kolejności**. Zapytanie bez
+  stronicowania oddaje 1000 najstarszych prac i trwająca sesja wygląda na pustą.
+- Nowa wersja strony ma działać także przed wgraniem 064 (`isMissingFunction`, `isMissingColumn`) — wtedy po prostu bez
+  nowych przycisków. Pilnuj tego przy kolejnych zmianach: strona i baza prawie nigdy nie aktualizują się w tej samej chwili.
 
 **Praktyka — pasek IDE**: panel ma `z-40`, bo `SiteNav` jest `sticky z-30` i zasłaniał zegar
 oraz przycisk oddania. Dodatkowo `body.ide-open` chowa nawigację, żeby nie dało się do niej dojść
@@ -712,7 +732,8 @@ się dopiero przy statusie `finished`, żeby nikt nie skasował trwającego egza
 
 **Praktyka — koniec pracy**: uczeń **nie dostaje linku do wyniku**. Po „Zakończ i oddaj"
 ekran wraca do wpisywania PIN-u (20 s albo od razu przyciskiem), czyszcząc token, pliki
-i zegar, żeby usiadł kolejny uczeń. Link do wyniku kopiuje nauczyciel w zakładce *Prace*.
+i zegar, żeby usiadł kolejny uczeń. Po osiągnięciu limitu opuszczeń albo gdy ostatnie zmiany nie dotarły na serwer, ekran
+czeka 120 s i co 10 s pyta serwer, czy nauczyciel nie przywrócił pracy — wtedy uczeń wraca do edytora sam. Link do wyniku kopiuje nauczyciel w zakładce *Prace*.
 
 ## Zasady pracy w tym repo (ustalone z użytkownikiem)
 
@@ -729,7 +750,7 @@ i zegar, żeby usiadł kolejny uczeń. Link do wyniku kopiuje nauczyciel w zakł
 ## Po stronie użytkownika (wciąż otwarte)
 
 1. Wkleić `NEXT_PUBLIC_SUPABASE_ANON_KEY` do `.env.local` (przeze mnie skasowany).
-2. Wykonać migracje **003–052** w Supabase SQL Editor — nic z nich nie było testowane
+2. Wykonać brakujące migracje (najnowsza: **064**) w Supabase SQL Editor — nic z nich nie było testowane
    na prawdziwej bazie, tylko na PGlite.
 3. Dopisać konta nauczycieli do tabeli `admins` i wyłączyć publiczną rejestrację.
 

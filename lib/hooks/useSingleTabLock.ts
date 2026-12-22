@@ -1,20 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { type TabLock, lockDecision, parseLock } from "@/lib/tabLock";
 
 const HEARTBEAT_MS = 2000;
-const STALE_MS = 6000;
 
-type Lock = { tabId: string; at: number };
-
-function readLock(key: string): Lock | null {
+function readLock(key: string): TabLock | null {
   try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return null;
-    const { tabId, at } = parsed as { tabId?: unknown; at?: unknown };
-    return typeof tabId === "string" && typeof at === "number" ? { tabId, at } : null;
+    return parseLock(window.localStorage.getItem(key));
   } catch {
     return null;
   }
@@ -26,6 +19,10 @@ function readLock(key: string): Lock | null {
  * Karta, która pracuje, co 2 s odświeża wpis w localStorage. Nowa karta widzi
  * świeży wpis innej karty i zostaje zablokowana (pracująca działa dalej —
  * odwrotna kolejność pozwalałaby wyrzucić kolegę z egzaminu).
+ *
+ * Blokada puszcza sama, gdy tamta karta zniknie: przy zwykłym odświeżeniu od razu
+ * (wpis kasuje `pagehide`), po awarii przeglądarki w kilka sekund. Gdy obie karty
+ * uważają się za pracujące (uśpiona wróciła), zostaje ta, która zaczęła wcześniej.
  *
  * To zabezpieczenie działa w obrębie jednej przeglądarki i profilu. Okno
  * incognito albo inna przeglądarka go nie widzą — tam wejście blokuje serwer
@@ -40,48 +37,48 @@ export function useSingleTabLock(key: string | null, active: boolean) {
   }
 
   useEffect(() => {
-    if (!active || key === null) return;
-    const storageKey = `inf03.lock.${key}`;
-    const tabId = tabIdRef.current;
-
-    const existing = readLock(storageKey);
-    if (existing !== null && existing.tabId !== tabId && Date.now() - existing.at < STALE_MS) {
-      setBlocked(true);
+    if (!active || key === null) {
+      setBlocked(false);
       return;
     }
+    const storageKey = `inf03.lock.${key}`;
+    const tabId = tabIdRef.current;
+    let since: number | null = null;
 
-    const write = () => {
+    const beat = () => {
+      const now = Date.now();
+      if (lockDecision(readLock(storageKey), tabId, since, now) === "yield") {
+        since = null;
+        setBlocked(true);
+        return;
+      }
+      since ??= now;
+      setBlocked(false);
       try {
-        window.localStorage.setItem(storageKey, JSON.stringify({ tabId, at: Date.now() } satisfies Lock));
+        window.localStorage.setItem(storageKey, JSON.stringify({ tabId, at: now, since } satisfies TabLock));
       } catch {
         /* localStorage niedostępny — blokada po prostu nie działa */
       }
     };
-    write();
-    const timer = window.setInterval(write, HEARTBEAT_MS);
-
-    // druga karta przejęła wpis (np. po odświeżeniu tej) — wtedy ustępujemy
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== storageKey || e.newValue === null) return;
-      const lock = readLock(storageKey);
-      if (lock !== null && lock.tabId !== tabId && lock.at > Date.now() - STALE_MS) {
-        // nie blokujemy pracującej karty: zapisujemy się z powrotem
-        write();
+    const release = () => {
+      if (readLock(storageKey)?.tabId !== tabId) return;
+      try {
+        window.localStorage.removeItem(storageKey);
+      } catch {
+        /* ignorujemy */
       }
     };
-    window.addEventListener("storage", onStorage);
+
+    beat();
+    const timer = window.setInterval(beat, HEARTBEAT_MS);
+    window.addEventListener("pagehide", release);
+    window.addEventListener("pageshow", beat);
 
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("storage", onStorage);
-      const lock = readLock(storageKey);
-      if (lock?.tabId === tabId) {
-        try {
-          window.localStorage.removeItem(storageKey);
-        } catch {
-          /* ignorujemy */
-        }
-      }
+      window.removeEventListener("pagehide", release);
+      window.removeEventListener("pageshow", beat);
+      release();
     };
   }, [key, active]);
 

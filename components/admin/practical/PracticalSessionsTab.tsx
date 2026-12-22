@@ -1,33 +1,34 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { LeaveLimitSelect } from "@/components/admin/LeaveLimitSelect";
 import { PinPresenter } from "@/components/admin/PinPresenter";
+import { PeerReviewDetail, PeerReviewSummary } from "@/components/admin/practical/PeerReviewDetail";
+import { SessionStudents } from "@/components/admin/practical/SessionStudents";
+import { confirmDialog } from "@/lib/dialog";
 import { friendlyError } from "@/lib/errors";
+import {
+  countAttempts,
+  fetchDetails,
+  fetchSessions,
+  type MonitorRow,
+  type SessionDetails,
+  type SessionList,
+} from "@/lib/practical/monitor";
 import { fetchTasks } from "@/lib/practical/tasks";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { CLASS_NAMES, CLASS_QUALIFICATION, QUALIFICATIONS, QUALIFICATION_LABEL } from "@/types/db";
-import type { PracticalAttemptRow, PracticalSessionRow, PracticalTaskRow, SessionStatus } from "@/types/practical";
-import { parsePeerChecks } from "@/lib/practical/parse";
-import type { TeacherVerdictSource } from "@/lib/practical/peer";
-import { PeerReviewDetail, PeerReviewSummary, type PeerReviewView } from "@/components/admin/practical/PeerReviewDetail";
-import type { AutoResult, ManualScore, TestOverride } from "@/types/practical";
+import type { PracticalSessionRow, PracticalTaskRow, SessionStatus } from "@/types/practical";
 import { MonitorPlay, Timer, Trash2, Users } from "lucide-react";
-import { confirmDialog } from "@/lib/dialog";
 
-type PeerRow = PeerReviewView & { sessionId: string };
+/** Klasa zapisuje co kilka sekund — zmiany z tego czasu pobieramy jednym odświeżeniem. */
+const REFRESH_MS = 2000;
+const RETRY_MS = 8000;
+/** W części szkół zapora blokuje powiadomienia na żywo, więc trwającą sesję sprawdzamy też co jakiś czas. */
+const POLL_MS = 30_000;
+const DEFAULT_LEAVE_LIMIT = 2;
 
-const SESSION_COLUMNS = "id, task_id, class_name, pin, status, minutes, allow_paste, pass_threshold, started_at, ends_at, created_at" as const;
-// z kolumną oceniania koleżeńskiego (046); bez migracji wracamy do zestawu powyżej
-const SESSION_COLUMNS_PEER = `${SESSION_COLUMNS}, peer_review` as const;
-/** Kod błędu PostgREST/Postgres: brak kolumny albo tabeli (migracja niewgrana). */
-const isMissingSchema = (code: string | undefined) => code === "42703" || code === "42P01" || code === "PGRST204" || code === "PGRST205";
-const ATTEMPT_MONITOR_COLUMNS =
-  "id, session_id, student_name, status, last_saved_at, submitted_at, ended_reason, tab_switch_count, large_paste_count, created_at" as const;
-
-type MonitorRow = Pick<
-  PracticalAttemptRow,
-  "id" | "session_id" | "student_name" | "status" | "last_saved_at" | "submitted_at" | "ended_reason" | "tab_switch_count" | "large_paste_count" | "created_at"
->;
+const EMPTY: SessionDetails = { rows: [], peers: [], work: new Map() };
 
 const STATUS_LABEL: Record<SessionStatus, string> = {
   lobby: "poczekalnia",
@@ -37,11 +38,14 @@ const STATUS_LABEL: Record<SessionStatus, string> = {
 
 export function PracticalSessionsTab() {
   const channelId = useId();
-  const [tasks, setTasks] = useState<PracticalTaskRow[]>([]);
-  // wszystkie zadania (także nieoznaczone jako gotowe) — nazwy pozycji w ocenach koleżeńskich
-  const [allTasks, setAllTasks] = useState<PracticalTaskRow[]>([]);
-  const [sessions, setSessions] = useState<PracticalSessionRow[] | null>(null);
-  const [attempts, setAttempts] = useState<MonitorRow[]>([]);
+  // wszystkie zadania (także nieoznaczone jako gotowe) — tytuły sesji i nazwy pozycji w ocenach koleżeńskich
+  const [allTasks, setAllTasks] = useState<PracticalTaskRow[] | null>(null);
+  const [list, setList] = useState<SessionList | null>(null);
+  const [details, setDetails] = useState<ReadonlyMap<string, SessionDetails>>(new Map());
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // zakończone sesje pokazują listę uczniów dopiero po rozwinięciu
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [notice, setNotice] = useState<{ sessionId: string; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [presenting, setPresenting] = useState<{ title: string; pin: string } | null>(null);
@@ -53,112 +57,109 @@ export function PracticalSessionsTab() {
   const [allowPaste, setAllowPaste] = useState(true);
   const [threshold, setThreshold] = useState(75);
   const [peerReview, setPeerReview] = useState(false);
-  // czy baza ma migrację 046 (kolumnę peer_review i tabelę ocen)
-  const [peerAvailable, setPeerAvailable] = useState(true);
-  // przydziały i oceny koleżeńskie (kto czyją pracę ocenił)
-  const [peerRows, setPeerRows] = useState<PeerRow[]>([]);
-  // ocena nauczyciela/automatu prac objętych oceną koleżeńską — do porównania
-  const [peerWork, setPeerWork] = useState<Map<string, TeacherVerdictSource>>(new Map());
+  const [leaveLimit, setLeaveLimit] = useState(DEFAULT_LEAVE_LIMIT);
+  const peerAvailable = list?.hasPeer ?? false;
+  const limitAvailable = list?.hasLimit ?? false;
 
-  const load = useCallback(async () => {
-    const supabase = getBrowserSupabase();
-    const [taskRes, attemptRes] = await Promise.all([
-      fetchTasks(),
-      supabase.from("practical_attempts").select(ATTEMPT_MONITOR_COLUMNS).order("created_at", { ascending: true }).limit(500),
-    ]);
-    setTasks(taskRes.tasks.filter((t) => t.is_ready));
-    setAllTasks(taskRes.tasks);
-
-    const withPeer = await supabase
-      .from("practical_sessions")
-      .select(SESSION_COLUMNS_PEER)
-      .order("created_at", { ascending: false })
-      .limit(50);
-    let hasPeer = true;
-    let sessionData: PracticalSessionRow[] | null = withPeer.data as PracticalSessionRow[] | null;
-    let sessionFailed = withPeer.error !== null;
-    if (withPeer.error && isMissingSchema(withPeer.error.code)) {
-      hasPeer = false;
-      console.warn("[praktyka] Brak migracji 046_praktyka_ocena_kolezenska.sql — ocenianie koleżeńskie wyłączone.");
-      const plain = await supabase.from("practical_sessions").select(SESSION_COLUMNS).order("created_at", { ascending: false }).limit(50);
-      sessionData = plain.data as PracticalSessionRow[] | null;
-      sessionFailed = plain.error !== null;
-    }
-    setPeerAvailable(hasPeer);
-
-    if (sessionFailed || attemptRes.error || !sessionData) {
-      setError("Nie udało się pobrać sesji.");
-      setSessions([]);
-      return;
-    }
-    setSessions(sessionData);
-    setAttempts(attemptRes.data as MonitorRow[]);
-
-    if (hasPeer) {
-      const peerRes = await supabase
-        .from("practical_peer_reviews")
-        .select("id, session_id, reviewer_attempt_id, target_attempt_id, code, checks, comment, assigned_at, submitted_at")
-        .order("assigned_at", { ascending: true })
-        .limit(5000);
-      const list: PeerRow[] = (peerRes.data ?? []).map((r) => ({
-        id: r.id,
-        sessionId: r.session_id,
-        reviewerId: r.reviewer_attempt_id,
-        targetId: r.target_attempt_id,
-        code: r.code,
-        checks: parsePeerChecks(r.checks),
-        comment: r.comment,
-        assignedAt: r.assigned_at,
-        submittedAt: r.submitted_at,
-      }));
-      setPeerRows(list);
-      const targetIds = [...new Set(list.map((r) => r.targetId))];
-      if (targetIds.length > 0) {
-        const workRes = await supabase
-          .from("practical_attempts")
-          .select("id, auto_results, auto_checked_at, overrides, manual_scores")
-          .in("id", targetIds);
-        setPeerWork(
-          new Map(
-            (workRes.data ?? []).map((w) => [
-              w.id,
-              {
-                auto_results: (Array.isArray(w.auto_results) ? w.auto_results : []) as AutoResult[],
-                auto_checked_at: w.auto_checked_at,
-                overrides: (Array.isArray(w.overrides) ? w.overrides : []) as TestOverride[],
-                manual_scores: (Array.isArray(w.manual_scores) ? w.manual_scores : []) as ManualScore[],
-              },
-            ]),
-          ),
-        );
-      }
-    }
-  }, []);
+  const reload = useRef<() => void>(() => {});
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void fetchTasks().then((res) => setAllTasks(res.tasks));
+  }, []);
 
   // monitoring na żywo — dołączający uczniowie, autozapisy, oddania
   useEffect(() => {
+    // Zakończone sesje pobieramy raz i potem tylko po zmianie. Inaczej każdy autozapis
+    // ciągnąłby listy ze wszystkich poprzednich sprawdzianów.
+    const known = new Set<string>();
+    const changed = new Set<string>();
+    let all = true;
+    let loading = false;
+    let again = false;
+    let timer: number | null = null;
+    let closed = false;
+    let live = false;
+
+    const schedule = (ms: number) => {
+      if (timer !== null || closed) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        void load();
+      }, ms);
+    };
+
+    const refresh = async (): Promise<boolean> => {
+      const next = await fetchSessions();
+      if (!next) return false;
+      const wanted = next.sessions
+        .filter((s) => all || s.status !== "finished" || changed.has(s.id) || !known.has(s.id))
+        .map((s) => s.id);
+      all = false;
+      changed.clear();
+      const fresh = await fetchDetails(wanted, next);
+      if (!fresh) return false;
+      if (closed) return true;
+      for (const id of wanted) known.add(id);
+      live = next.sessions.some((s) => s.status !== "finished");
+      setList(next);
+      setDetails((prev) => new Map([...prev, ...fresh]));
+      return true;
+    };
+
+    const load = async () => {
+      again = loading;
+      if (loading) return;
+      loading = true;
+      let ok: boolean;
+      do {
+        again = false;
+        ok = await refresh();
+      } while (ok && again && !closed);
+      loading = false;
+      if (closed) return;
+      // przy błędzie poprzednia lista zostaje na ekranie: w trakcie sprawdzianu stare dane są lepsze niż pusta strona
+      setLoadError(ok ? null : "Nie udało się pobrać aktualnej listy sesji. Ponawiam za chwilę.");
+      if (!ok) {
+        all = true;
+        schedule(RETRY_MS);
+      }
+    };
+
+    const onChange = (payload: { new: object }) => {
+      const id = "session_id" in payload.new ? payload.new.session_id : null;
+      if (typeof id === "string") changed.add(id);
+      else all = true; // usunięcie nie mówi, z której sesji
+      schedule(REFRESH_MS);
+    };
+
+    reload.current = () => void load();
+    void load();
+    const poll = window.setInterval(() => {
+      if (live) void load();
+    }, POLL_MS);
     const supabase = getBrowserSupabase();
     const channel = supabase
       .channel(`practical-monitor:${channelId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "practical_attempts" }, () => void load())
-      .on("postgres_changes", { event: "*", schema: "public", table: "practical_sessions" }, () => void load())
-      .on("postgres_changes", { event: "*", schema: "public", table: "practical_peer_reviews" }, () => void load())
+      .on("postgres_changes", { event: "*", schema: "public", table: "practical_attempts" }, onChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "practical_peer_reviews" }, onChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "practical_sessions" }, () => schedule(REFRESH_MS))
       .subscribe();
     return () => {
+      closed = true;
+      if (timer !== null) window.clearTimeout(timer);
+      window.clearInterval(poll);
       void supabase.removeChannel(channel);
     };
-  }, [channelId, load]);
+  }, [channelId]);
+
+  const tasks = useMemo(() => (allTasks ?? []).filter((t) => t.is_ready), [allTasks]);
 
   useEffect(() => {
     const task = tasks.find((t) => t.id === taskId);
     if (task) setMinutes(task.default_minutes);
   }, [taskId, tasks]);
 
-  const taskById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
+  const taskById = useMemo(() => new Map((allTasks ?? []).map((t) => [t.id, t])), [allTasks]);
 
   const createSession = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,14 +179,19 @@ export function PracticalSessionsTab() {
       setError(friendlyError(rpcError, "Nie udało się utworzyć sesji."));
       return;
     }
-    // ocenianie koleżeńskie to zwykła kolumna sesji — ustawiamy ją zaraz po utworzeniu
+    // ocenianie koleżeńskie i limit opuszczeń to zwykłe kolumny sesji — ustawiamy je zaraz po utworzeniu
     const created = data as { id?: unknown } | null;
-    if (peerAvailable && peerReview && created && typeof created.id === "string") {
-      const { error: updError } = await supabase.from("practical_sessions").update({ peer_review: true }).eq("id", created.id);
-      if (updError) setError("Sesja powstała, ale nie udało się włączyć oceniania koleżeńskiego — włącz je przy sesji.");
+    const extra = {
+      ...(peerAvailable && peerReview ? { peer_review: true } : {}),
+      ...(limitAvailable && leaveLimit !== DEFAULT_LEAVE_LIMIT ? { leave_limit: leaveLimit } : {}),
+    };
+    if (Object.keys(extra).length > 0 && created && typeof created.id === "string") {
+      const { error: updError } = await supabase.from("practical_sessions").update(extra).eq("id", created.id);
+      if (updError)
+        setError("Sesja powstała, ale bez wybranych ustawień (ocena koleżeńska, limit opuszczeń) — ustaw je przy sesji.");
     }
     setBusy(false);
-    void load();
+    reload.current();
   };
 
   const togglePeer = async (session: PracticalSessionRow) => {
@@ -204,7 +210,46 @@ export function PracticalSessionsTab() {
     const { error: dbError } = await getBrowserSupabase().from("practical_sessions").update({ peer_review: next }).eq("id", session.id);
     setBusy(false);
     if (dbError) setError(friendlyError(dbError, "Nie udało się zmienić ustawienia."));
-    void load();
+    reload.current();
+  };
+
+  const changeLimit = async (session: PracticalSessionRow, limit: number) => {
+    setBusy(true);
+    const { error: dbError } = await getBrowserSupabase()
+      .from("practical_sessions")
+      .update({ leave_limit: limit })
+      .eq("id", session.id);
+    setBusy(false);
+    if (dbError) setError(friendlyError(dbError, "Nie udało się zmienić limitu opuszczeń okna."));
+    reload.current();
+  };
+
+  /** Cofnięcie oddania albo ponowne wpuszczenie ucznia, który stracił dostęp (zmiana komputera, wyczyszczona przeglądarka). */
+  const restoreAttempt = async (session: PracticalSessionRow, row: MonitorRow) => {
+    const submitted = row.status !== "in_progress";
+    if (
+      !(await confirmDialog({
+        title: submitted ? "Przywrócić pracę?" : "Wpuścić ponownie?",
+        message: submitted
+          ? `${row.student_name}: praca wróci do edycji z ostatnim zapisem, a opuszczenia okna będą liczone od nowa. Czas sesji się nie zmienia.`
+          : `${row.student_name}: przez 15 minut będzie można wejść do tej pracy ponownie, także na innym komputerze. Poprzednie okno straci wtedy dostęp.`,
+        confirmLabel: submitted ? "Przywróć pracę" : "Wpuść ponownie",
+      }))
+    )
+      return;
+    setBusy(true);
+    setError(null);
+    const { error: rpcError } = await getBrowserSupabase().rpc("practical_reopen_attempt", { p_attempt_id: row.id });
+    setBusy(false);
+    if (rpcError) setError(friendlyError(rpcError, "Nie udało się przywrócić pracy."));
+    else
+      setNotice({
+        sessionId: session.id,
+        text:
+          (submitted ? "Jeśli strona ucznia jest nadal otwarta, edytor wróci sam w ciągu kilkunastu sekund. " : "") +
+          `Na innym komputerze albo po zamknięciu strony: PIN ${session.pin} i dokładnie to samo imię („${row.student_name}”), w ciągu 15 minut.`,
+      });
+    reload.current();
   };
 
   const startSession = async (session: PracticalSessionRow) => {
@@ -220,7 +265,7 @@ export function PracticalSessionsTab() {
     const { error: rpcError } = await getBrowserSupabase().rpc("practical_start_session", { p_session_id: session.id });
     setBusy(false);
     if (rpcError) setError(friendlyError(rpcError, "Nie udało się wystartować sesji."));
-    void load();
+    reload.current();
   };
 
   const finishSession = async (session: PracticalSessionRow) => {
@@ -237,7 +282,7 @@ export function PracticalSessionsTab() {
     const { error: rpcError } = await getBrowserSupabase().rpc("practical_finish_session", { p_session_id: session.id });
     setBusy(false);
     if (rpcError) setError(friendlyError(rpcError, "Nie udało się zakończyć sesji."));
-    void load();
+    reload.current();
   };
 
   /**
@@ -247,11 +292,17 @@ export function PracticalSessionsTab() {
    * po zakończeniu sesji.
    */
   const deleteSession = async (session: PracticalSessionRow) => {
-    const prace = attempts.filter((a) => a.session_id === session.id).length;
+    setBusy(true);
+    const prace = await countAttempts(session.id);
+    setBusy(false);
+    if (prace === null) {
+      setError("Nie udało się sprawdzić, ile prac jest w tej sesji, więc niczego nie usunięto. Spróbuj ponownie.");
+      return;
+    }
     const ostrzezenie =
       prace === 0
         ? "Usunąć tę sesję?"
-        : `Usunąć tę sesję razem z ${prace} pracami uczniów?\n\nPrace znikną z bazy bezpowrotnie — jeśli są potrzebne, najpierw wyeksportuj je do CSV w zakładce Prace.`;
+        : `Usunąć tę sesję razem z pracami uczniów (${prace})?\n\nPrace znikną z bazy bezpowrotnie — jeśli są potrzebne, najpierw wyeksportuj je do CSV w zakładce Prace.`;
     if (
       !(await confirmDialog({
         title: "Usunąć sesję?",
@@ -270,12 +321,19 @@ export function PracticalSessionsTab() {
       setError(friendlyError(dbError, "Nie udało się usunąć sesji."));
       return;
     }
-    void load();
+    reload.current();
   };
 
   return (
     <div className="space-y-4">
-      <form onSubmit={createSession} className="card grid grid-cols-2 gap-3 p-4 sm:grid-cols-[1fr_6rem_7rem_7rem_auto]">
+      <form
+        onSubmit={createSession}
+        className={`card grid grid-cols-2 gap-3 p-4 ${
+          limitAvailable
+            ? "sm:grid-cols-[1fr_6rem_6rem_6rem] xl:grid-cols-[1fr_6rem_6rem_6rem_9rem_auto]"
+            : "sm:grid-cols-[1fr_6rem_7rem_7rem_auto]"
+        }`}
+      >
         <div>
           <label className="label" htmlFor="sess-task">
             Zadanie (tylko gotowe)
@@ -333,7 +391,15 @@ export function PracticalSessionsTab() {
             onChange={(e) => setThreshold(Number(e.target.value))}
           />
         </div>
-        <div className="flex flex-col justify-end gap-2">
+        {limitAvailable && (
+          <div>
+            <label className="label" htmlFor="sess-leave">
+              Limit opuszczeń okna
+            </label>
+            <LeaveLimitSelect id="sess-leave" value={leaveLimit} onChange={setLeaveLimit} />
+          </div>
+        )}
+        <div className={`flex flex-col justify-end gap-2 ${limitAvailable ? "sm:col-span-3 xl:col-span-1" : ""}`}>
           <label className="flex items-center gap-2 text-xs text-muted">
             <input
               type="checkbox"
@@ -364,30 +430,41 @@ export function PracticalSessionsTab() {
       </form>
 
       <p className="text-xs text-muted">
-        Wykrywanie zmiany karty i pełnego ekranu to sygnały dla Ciebie, nie pełna blokada. Pełną kontrolę daje dopiero
+        Wykrywanie opuszczenia okna i pełnego ekranu to sygnały dla Ciebie, nie pełna blokada. Pełną kontrolę daje dopiero
         Safe Exam Browser (tu nie zintegrowany).
+        {limitAvailable &&
+          " Po przekroczeniu limitu opuszczeń praca oddaje się sama, a Ty możesz ją przywrócić przy nazwisku ucznia. „Bez limitu” oznacza same ostrzeżenia i licznik dla Ciebie."}
       </p>
 
-      {error && <p className="alert-error">{error}</p>}
+      {error && (
+        <p className="alert-error" role="alert">
+          {error}
+        </p>
+      )}
+      {loadError && (
+        <p className="alert-warn" role="status">
+          {loadError}
+        </p>
+      )}
 
-      {sessions === null ? (
+      {list === null ? (
         <p className="text-sm text-muted">Ładowanie…</p>
-      ) : sessions.length === 0 ? (
+      ) : list.sessions.length === 0 ? (
         <p className="card p-8 text-center text-muted">Brak sesji.</p>
       ) : (
         <ul className="space-y-3">
-          {sessions.map((s) => {
+          {list.sessions.map((s) => {
             const task = taskById.get(s.task_id);
-            const rows = attempts.filter((a) => a.session_id === s.id);
+            const { rows, peers, work } = details.get(s.id) ?? EMPTY;
+            const open = s.status !== "finished" || expanded.has(s.id);
             const submitted = rows.filter((a) => a.status !== "in_progress").length;
-            const peers = peerRows.filter((p) => p.sessionId === s.id);
             const peersDone = peers.filter((p) => p.submittedAt !== null).length;
             const nameOf = (id: string) => rows.find((a) => a.id === id)?.student_name ?? "uczeń";
             return (
               <li key={s.id} className="card p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-lg font-semibold">{task?.title ?? "(zadanie usunięte)"}</p>
+                    <p className="text-lg font-semibold">{task?.title ?? (allTasks === null ? "Wczytywanie…" : "(zadanie usunięte)")}</p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <span className="chip">klasa {s.class_name}</span>
                       <span
@@ -403,6 +480,9 @@ export function PracticalSessionsTab() {
                       <span className="chip">
                         uczniowie: {rows.length} · oddane: {submitted}
                       </span>
+                      {s.status === "finished" && s.leave_limit !== undefined && (
+                        <span className="chip">opuszczenia okna: {s.leave_limit === 0 ? "bez limitu" : `limit ${s.leave_limit}`}</span>
+                      )}
                       {s.peer_review && (
                         <span className="chip border-accent/40 text-accent">
                           <Users size={12} aria-hidden /> ocena koleżeńska · wysłane: {peersDone}
@@ -445,10 +525,38 @@ export function PracticalSessionsTab() {
                       <Users size={14} aria-hidden /> {s.peer_review ? "Wyłącz ocenę koleżeńską" : "Włącz ocenę koleżeńską"}
                     </button>
                   )}
+                  {s.status === "finished" && rows.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn-ghost btn-sm"
+                      aria-expanded={open}
+                      onClick={() =>
+                        setExpanded((prev) => {
+                          const next = new Set(prev);
+                          if (!next.delete(s.id)) next.add(s.id);
+                          return next;
+                        })
+                      }
+                    >
+                      {open ? "Ukryj uczniów" : `Pokaż uczniów (${rows.length})`}
+                    </button>
+                  )}
                   {s.status === "finished" && (
                     <button type="button" className="btn-danger btn-sm" onClick={() => void deleteSession(s)} disabled={busy}>
                       <Trash2 size={14} aria-hidden /> Usuń sesję z pracami
                     </button>
+                  )}
+                  {s.status !== "finished" && s.leave_limit !== undefined && (
+                    <span className="flex items-center gap-2 text-xs text-muted">
+                      <label htmlFor={`limit-${s.id}`}>limit opuszczeń okna</label>
+                      <LeaveLimitSelect
+                        id={`limit-${s.id}`}
+                        className="input w-auto px-2 py-1 text-xs"
+                        value={s.leave_limit}
+                        onChange={(n) => void changeLimit(s, n)}
+                        disabled={busy}
+                      />
+                    </span>
                   )}
                   {s.ends_at && s.status === "active" && (
                     <span className="self-center text-xs text-muted">
@@ -457,7 +565,13 @@ export function PracticalSessionsTab() {
                   )}
                 </div>
 
-                {peers.length > 0 && (
+                {notice?.sessionId === s.id && (
+                  <p className="alert-ok mt-3" role="status">
+                    {notice.text}
+                  </p>
+                )}
+
+                {open && peers.length > 0 && (
                   <details className="surface mt-3 p-2.5">
                     <summary className="cursor-pointer text-sm font-medium">
                       Kto czyją pracę ocenił ({peersDone}/{peers.length} wysłanych)
@@ -468,8 +582,7 @@ export function PracticalSessionsTab() {
                     </p>
                     <ul className="mt-2 space-y-1.5 text-sm">
                       {peers.map((p) => {
-                        const peerTask = allTasks.find((t) => t.id === s.task_id);
-                        const work = peerWork.get(p.targetId);
+                        const reviewed = work.get(p.targetId);
                         return (
                           <li key={p.id}>
                             <details className="group rounded-lg border border-white/[0.06]">
@@ -478,14 +591,14 @@ export function PracticalSessionsTab() {
                                 <span className="text-muted">→ praca</span>
                                 <span>{nameOf(p.targetId)}</span>
                                 <span className="chip">{p.code}</span>
-                                <PeerReviewSummary review={p} task={peerTask} work={work} />
+                                <PeerReviewSummary review={p} task={task} work={reviewed} />
                                 {p.submittedAt && p.comment.trim() && <span className="chip">komentarz</span>}
                               </summary>
                               <div className="border-t border-white/[0.06] p-2.5">
                                 <PeerReviewDetail
                                   review={p}
-                                  task={peerTask}
-                                  work={work}
+                                  task={task}
+                                  work={reviewed}
                                   reviewerName={nameOf(p.reviewerId)}
                                   targetName={nameOf(p.targetId)}
                                   showWho={false}
@@ -499,79 +612,14 @@ export function PracticalSessionsTab() {
                   </details>
                 )}
 
-                {rows.length > 0 && (
-                  <ul className="mt-3 space-y-2 md:hidden">
-                    {rows.map((a) => (
-                      <li key={a.id} className="surface p-2.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="min-w-0 flex-1 break-words text-sm font-medium">{a.student_name}</p>
-                          <span className="chip shrink-0">{a.status === "in_progress" ? "pracuje" : "oddane"}</span>
-                        </div>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          <span className="chip">
-                            zapis {a.last_saved_at ? new Date(a.last_saved_at).toLocaleTimeString("pl-PL") : "—"}
-                          </span>
-                          {a.tab_switch_count > 0 && (
-                            <span className="chip border-danger/40 text-danger">karta: {a.tab_switch_count}</span>
-                          )}
-                          {a.large_paste_count > 0 && (
-                            <span className="chip border-warn/40 text-warn">wklejenia: {a.large_paste_count}</span>
-                          )}
-                          {a.submitted_at && (
-                            <span className={`chip ${a.ended_reason === "tab_switch" ? "border-danger/40 text-danger" : "border-accent/40 text-accent"}`}>
-                              oddane {new Date(a.submitted_at).toLocaleTimeString("pl-PL")}
-                            </span>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                {rows.length > 0 && (
-                  <div className="mt-3 hidden overflow-x-auto md:block">
-                    <table className="w-full text-left text-sm">
-                      <thead className="border-b border-white/[0.06] font-mono text-[11px] uppercase tracking-wider text-muted">
-                        <tr>
-                          <th className="px-2 py-2">Imię</th>
-                          <th className="px-2 py-2">Status</th>
-                          <th className="px-2 py-2">Ostatni zapis</th>
-                          <th className="px-2 py-2 text-right">Zmiany karty</th>
-                          <th className="px-2 py-2 text-right">Duże wklejenia</th>
-                          <th className="px-2 py-2">Oddane</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/[0.05]">
-                        {rows.map((a) => (
-                          <tr key={a.id}>
-                            <td className="px-2 py-2 font-medium">{a.student_name}</td>
-                            <td className="px-2 py-2 text-muted">{a.status === "in_progress" ? "pracuje" : "oddane"}</td>
-                            <td className="px-2 py-2 font-mono text-xs text-muted">
-                              {a.last_saved_at ? new Date(a.last_saved_at).toLocaleTimeString("pl-PL") : "—"}
-                            </td>
-                            <td className={`px-2 py-2 text-right font-mono ${a.tab_switch_count > 0 ? "text-danger" : "text-muted"}`}>
-                              {a.tab_switch_count}
-                            </td>
-                            <td className={`px-2 py-2 text-right font-mono ${a.large_paste_count > 0 ? "text-warn" : "text-muted"}`}>
-                              {a.large_paste_count}
-                            </td>
-                            <td className="px-2 py-2 text-xs">
-                              {a.submitted_at ? (
-                                <span className={a.ended_reason === "tab_switch" ? "text-danger" : "text-accent"}>
-                                  {new Date(a.submitted_at).toLocaleTimeString("pl-PL")}
-                                  {a.ended_reason === "tab_switch" && " (zmiana karty)"}
-                                  {a.ended_reason === "time_up" && " (czas)"}
-                                  {a.ended_reason === "teacher_ended" && " (zakończone przez nauczyciela)"}
-                                </span>
-                              ) : (
-                                <span className="text-muted">—</span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                {open && rows.length > 0 && (
+                  <SessionStudents
+                    rows={rows}
+                    busy={busy}
+                    onRestore={
+                      limitAvailable && s.status !== "finished" ? (row) => void restoreAttempt(s, row) : undefined
+                    }
+                  />
                 )}
               </li>
             );

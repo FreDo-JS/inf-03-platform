@@ -284,6 +284,8 @@ export type PracticalSessionRow = {
   created_at: string;
   /** ocenianie koleżeńskie po oddaniu (046); brak pola = migracja niewgrana */
   peer_review?: boolean;
+  /** po ilu opuszczeniach okna praca się kończy (064); 0 = tylko ostrzeżenia, brak pola = migracja niewgrana */
+  leave_limit?: number;
 };
 
 export type PracticalAttemptRow = {
@@ -316,10 +318,14 @@ export type AttemptState = {
   files: ProjectFile[];
   resultToken: string;
   tabSwitchCount: number;
+  /** opuszczenia okna liczone do limitu — po przywróceniu pracy przez nauczyciela od zera (064) */
+  leavesUsed: number;
   lastSavedAt: string | null;
   endedReason: PracticalEndedReason | null;
   session: {
     id: string;
+    /** 0 = bez limitu; baza bez migracji 064 ma stały limit 2 */
+    leaveLimit: number;
     status: SessionStatus;
     allowPaste: boolean;
     minutes: number;
@@ -328,6 +334,17 @@ export type AttemptState = {
     serverNow: string;
   };
   task: PracticalTaskPublic;
+};
+
+/** Lekki stan z practical_time: czas serwera i to, czy nauczyciel zakończył sesję. */
+export type PracticalTime = {
+  serverNow: number;
+  endsAt: number | null;
+  sessionStatus: SessionStatus;
+  attemptStatus: AttemptStatus;
+  endedReason: PracticalEndedReason | null;
+  leavesUsed: number;
+  leaveLimit: number;
 };
 
 export type JoinFailure = "bad_pin" | "rate_limited" | "name_taken" | "session_ended";

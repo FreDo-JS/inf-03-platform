@@ -202,6 +202,10 @@ console.log("\n== 4. FUNKCJE ==");
     "practical_peer_state", "practical_peer_submit",
     "practical_result", "practical_save", "practical_state", "practical_submit", "practical_task_public",
     "practical_tests_valid", "practical_time", "progress_log_write", "progress_stamp_author", "quiz_time", "submit_attempt",
+    // 064: jednorazowe dosłanie końcówki po „Zakończ sesję” (token podejścia, 90 s, przed oceną koleżeńską)
+    "practical_late_files",
+    // 064: zapis testu w trakcie i powrót po odświeżeniu — kluczem jest losowy id sesji wydany po PIN-ie
+    "test_draft", "test_resume",
   ];
   const nowe = anon.filter((n) => !DOZWOLONE_DLA_UCZNIA.includes(n));
   const znikle = DOZWOLONE_DLA_UCZNIA.filter((n) => !anon.includes(n));
@@ -225,6 +229,11 @@ console.log("\n== 4. FUNKCJE ==");
     ["practical_start_session", `select practical_start_session(gen_random_uuid())`],
     ["practical_finish_session", `select practical_finish_session(gen_random_uuid())`],
     ["practical_recalc", `select practical_recalc(gen_random_uuid())`],
+    // 064
+    ["practical_reopen_attempt", `select practical_reopen_attempt(gen_random_uuid())`],
+    ["test_sessions_open", `select test_sessions_open()`],
+    ["test_session_allow", `select test_session_allow(gen_random_uuid())`],
+    ["test_session_grade", `select test_session_grade(gen_random_uuid())`],
   ];
   for (const [nazwa, sql] of kandydaci) {
     let wynik = "przeszło";
@@ -241,7 +250,9 @@ console.log("\n== 4. FUNKCJE ==");
     "practical_finish_session", "practical_new_token", "practical_recalc", "practical_start_session", "practical_token_hash",
     // 046: walidacja odpowiedzi i lista pozycji oceny koleżeńskiej (CHECK liczony z uprawnieniami nauczyciela)
     "practical_peer_checklist", "practical_peer_checks_valid",
-    "questions_valid", "random_pin", "set_my_display_name", "set_test_pin"];
+    "questions_valid", "random_pin", "set_my_display_name", "set_test_pin",
+    // 064: „Przywróć pracę” oraz lista, wpuszczenie i ocena nieoddanych testów (każda sprawdza is_admin)
+    "practical_reopen_attempt", "test_session_allow", "test_session_grade", "test_sessions_open"];
   const obce = tylkoZalogowany.filter((n) => !ZNANE.includes(n));
   ok("funkcje dostępne tylko po zalogowaniu mieszczą się w znanej liście", obce.length === 0, "NOWE: " + obce.join(", "));
 }

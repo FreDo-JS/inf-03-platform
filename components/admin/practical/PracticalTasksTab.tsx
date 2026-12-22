@@ -19,6 +19,7 @@ function previewState(task: PracticalTaskRow): AttemptState {
     files: task.files,
     resultToken: "",
     tabSwitchCount: 0,
+    leavesUsed: 0,
     lastSavedAt: null,
     endedReason: null,
     session: {
@@ -29,6 +30,7 @@ function previewState(task: PracticalTaskRow): AttemptState {
       startedAt: null,
       endsAt: null,
       serverNow: new Date().toISOString(),
+      leaveLimit: 0,
     },
     task: {
       id: task.id,

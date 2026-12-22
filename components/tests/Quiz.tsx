@@ -3,19 +3,36 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProgressBar } from "@/components/ProgressBar";
+import { confirmDialog } from "@/lib/dialog";
 import { friendlyError, isDuplicateAttempt } from "@/lib/errors";
+import {
+  deviceId,
+  isError,
+  isMissingFunction,
+  isRetryable,
+  jitterMs,
+  retryDelayMs,
+} from "@/lib/exam";
 import { useProctorGuard } from "@/lib/hooks/useProctorGuard";
 import { useSingleTabLock } from "@/lib/hooks/useSingleTabLock";
 import { shuffle } from "@/lib/shuffle";
 import { getBrowserSupabase } from "@/lib/supabase/client";
+import {
+  clearTestDraft,
+  readTestDraft,
+  restoreLayout,
+  writeTestDraft,
+  type TestDraft,
+} from "@/lib/testDraft";
 import { formatDuration, pluralPytania } from "@/lib/tests";
 import {
   LIMITS,
   gapsInCode,
   parseBeginSession,
   parseOpenTest,
-  parseServerTime,
   parseSubmitResult,
+  parseTestProgress,
+  parseTestResume,
   sanitizeAnswers,
   validatePin,
   validateStudentName,
@@ -23,18 +40,28 @@ import {
 import type {
   EndedReason,
   OpenedTest,
+  PublicQuestion,
   QuizAnswer,
   SubmitResult,
+  TestProgress,
 } from "@/types/db";
 import { GapsQuestionView } from "./GapsQuestionView";
 import { MatchingQuestionView } from "./MatchingQuestionView";
 import { PinInput } from "./PinInput";
-import { ProctorWarning } from "./ProctorWarning";
+import {
+  FullscreenReturn,
+  ProctorWarning,
+  leaveConsequence,
+} from "./ProctorWarning";
+import { RetryNotice } from "./RetryNotice";
 import { SecondTabBlocked } from "./SecondTabBlocked";
 import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CircleCheckBig,
+  CirclePause,
+  RotateCcw,
   Timer,
   TriangleAlert,
   User,
@@ -48,7 +75,19 @@ type Props = {
   questionCount: number;
 };
 
-type Phase = "pin" | "name" | "running" | "submitting" | "done" | "error";
+/**
+ * `resume` — w przeglądarce jest rozpoczęty test (po odświeżeniu albo awarii),
+ * `locked` — za dużo opuszczeń okna, test czeka na decyzję nauczyciela.
+ */
+type Phase =
+  | "resume"
+  | "pin"
+  | "name"
+  | "running"
+  | "locked"
+  | "submitting"
+  | "done"
+  | "error";
 
 // Kolory odpowiedzi w stylu Kahoot (pełne nazwy klas — wymagane przez Tailwind).
 const OPTION_STYLES = [
@@ -59,6 +98,39 @@ const OPTION_STYLES = [
 ] as const;
 
 const SESSION_ERRORS = ["session_invalid", "session_used", "session_expired"];
+
+/** Limit opuszczeń, gdy baza go nie podaje (sprzed migracji 064 był wpisany w stronę). */
+const OLD_LEAVE_LIMIT = 2;
+/** Co ile odpowiedzi i czas uzgadniamy z serwerem oraz jak szybko po zmianie odpowiedzi. */
+const SYNC_MS = 15000;
+const SYNC_AFTER_CHANGE_MS = 1500;
+/** Dłuższa przerwa przed powrotem liczy się jak opuszczenie okna. */
+const GAP_COUNTS_MS = 30000;
+/** Po końcu czasu cała klasa oddaje naraz — rozkładamy to na kilka sekund. */
+const TIME_UP_SPREAD_MS = 3000;
+
+/** Tasowanie na czas jednego podejścia; dane testu w bazie zostają bez zmian. */
+function newLayout(questions: readonly PublicQuestion[]) {
+  const rightColumns: Record<number, string[]> = {};
+  questions.forEach((q, i) => {
+    if (q.type === "matching") rightColumns[i] = shuffle(q.right);
+  });
+  return { order: shuffle(questions.map((_, i) => i)), rightColumns };
+}
+
+const enterFullscreen = async (): Promise<boolean> => {
+  if (document.fullscreenElement !== null) return true;
+  try {
+    await document.documentElement.requestFullscreen();
+    return true;
+  } catch {
+    return false;
+  }
+};
+const leaveFullscreen = () => {
+  if (document.fullscreenElement)
+    void document.exitFullscreen().catch(() => undefined);
+};
 
 const TYPE_HINT: Record<string, string> = {
   closed: "wybierz jedną",
@@ -103,23 +175,74 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
   const [result, setResult] = useState<SubmitResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [canRetry, setCanRetry] = useState(false);
+  /** odpowiedzi są na serwerze, tylko nie ma wyniku do pokazania */
+  const [savedElsewhere, setSavedElsewhere] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
+  /** kiedy ponowimy nieudane wysłanie (ms); null = nic nie czeka */
+  const [retryAt, setRetryAt] = useState<number | null>(null);
 
+  // powrót po odświeżeniu (064)
+  const [draft, setDraft] = useState<TestDraft | null>(null);
+  const [resuming, setResuming] = useState(false);
+  const [resumeError, setResumeError] = useState<string | null>(null);
+
+  // opuszczenia okna
+  const [leavesUsed, setLeavesUsed] = useState(0);
+  /** nauczyciel zdjął blokadę — czekamy na kliknięcie, bo pełny ekran wymaga gestu */
+  const [unlocked, setUnlocked] = useState(false);
+
+  const testRef = useRef<OpenedTest | null>(null);
+  const phaseRef = useRef<Phase>("pin");
   const answersRef = useRef(answers);
   // zegar: termin i przesunięcie względem czasu serwera (klientowi nie ufamy)
   const endsAtRef = useRef<number | null>(null);
   const clockOffsetRef = useRef(0);
   const submittingRef = useRef(false);
   const submittedRef = useRef(false);
-  const tabSwitchesRef = useRef(0);
   const lastReasonRef = useRef<EndedReason>("completed");
+  /** wszystkie opuszczenia w tym podejściu; nigdy nie maleje */
+  const tabSwitchesRef = useRef(0);
+  /** ile z nich nauczyciel już darował („Wpuść z powrotem”) */
+  const leaveBaseRef = useRef(0);
+  const syncingRef = useRef(false);
+  const syncAgainRef = useRef(false);
+  const aliveRef = useRef(true);
+  /** budzi czekające ponowienie („Spróbuj teraz”) */
+  const wakeRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     answersRef.current = answers;
   }, [answers]);
 
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+
+  /** Faza w stanie i w refie — odpowiedzi serwera przychodzą poza renderem. */
+  const goTo = useCallback((next: Phase) => {
+    phaseRef.current = next;
+    setPhase(next);
+  }, []);
+
+  const openTest = useCallback((value: OpenedTest) => {
+    testRef.current = value;
+    setTest(value);
+  }, []);
+
   const total = test?.questions.length ?? questionCount;
   const limitSec = test?.timeLimitSec ?? timeLimitSec;
+  const leaveLimit = test?.leaveLimit ?? OLD_LEAVE_LIMIT;
+
+  // Rozpoczęty test w pamięci przeglądarki: proponujemy powrót zamiast PIN-u.
+  useEffect(() => {
+    const saved = readTestDraft(testId);
+    if (saved === null) return;
+    setDraft(saved);
+    goTo("resume");
+  }, [testId, goTo]);
 
   // ------------------------------------------------------------ 1. PIN
   const checkPin = useCallback(
@@ -132,10 +255,14 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
       }
       setCheckingPin(true);
       setPinError(null);
-      const { data, error } = await getBrowserSupabase().rpc("open_test", {
-        p_test_id: testId,
-        p_pin: v.value,
+      const args = { p_test_id: testId, p_pin: v.value };
+      let { data, error } = await getBrowserSupabase().rpc("open_test", {
+        ...args,
+        p_device: deviceId(),
       });
+      // baza bez migracji 064 nie zna trzeciego parametru
+      if (isMissingFunction(error))
+        ({ data, error } = await getBrowserSupabase().rpc("open_test", args));
       setCheckingPin(false);
 
       if (error) {
@@ -164,20 +291,120 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
         );
         return;
       }
-      setTest(parsed.value);
+      openTest(parsed.value);
       setAnswers(Array<QuizAnswer>(parsed.value.questions.length).fill(null));
       setStep(0);
-      setPhase("name");
+      goTo("name");
     },
-    [checkingPin, testId],
+    [checkingPin, testId, openTest, goTo],
   );
 
-  const resetToPin = (msg: string) => {
-    setTest(null);
-    setPin("");
-    setPinError(msg);
-    setPhase("pin");
-  };
+  const resetToPin = useCallback(
+    (msg: string | null) => {
+      testRef.current = null;
+      setTest(null);
+      setDraft(null);
+      setPin("");
+      setPinError(msg);
+      goTo("pin");
+      leaveFullscreen();
+    },
+    [goTo],
+  );
+
+  // ------------------------------------------------------------ zegar i zapis w trakcie
+  const showRemaining = useCallback(() => {
+    const endsAt = endsAtRef.current;
+    if (endsAt === null) return null;
+    const left = Math.max(
+      0,
+      Math.round((endsAt - (Date.now() + clockOffsetRef.current)) / 1000),
+    );
+    setRemaining(left);
+    return left;
+  }, []);
+
+  /** Test jest już oddany (np. nauczyciel ocenił zapisane odpowiedzi). */
+  const endedElsewhere = useCallback(() => {
+    submittedRef.current = true;
+    clearTestDraft(testId);
+    setCanRetry(false);
+    setSavedElsewhere(true);
+    setErrorMsg("Odpowiedzi są zapisane, a wynik widzi nauczyciel.");
+    goTo("error");
+    leaveFullscreen();
+  }, [testId, goTo]);
+
+  /** Uzgodnienie z serwerem: czas, opuszczenia okna i blokada. */
+  const applyProgress = useCallback(
+    (p: TestProgress) => {
+      clockOffsetRef.current = p.serverNow - Date.now();
+      if (p.endsAt !== null) endsAtRef.current = p.endsAt;
+      showRemaining();
+      if (p.leaveLimit === null) return; // quiz_time: sam czas
+
+      const current = testRef.current;
+      if (current && current.leaveLimit !== p.leaveLimit)
+        openTest({ ...current, leaveLimit: p.leaveLimit });
+      tabSwitchesRef.current = Math.max(tabSwitchesRef.current, p.tabSwitches);
+      leaveBaseRef.current = p.tabSwitches - p.leavesUsed;
+      const used = tabSwitchesRef.current - leaveBaseRef.current;
+      setLeavesUsed(used);
+
+      if (p.submitted) {
+        if (!submittingRef.current && !submittedRef.current) endedElsewhere();
+        return;
+      }
+      // blokada z serwera albo opuszczenie, które jeszcze do niego nie dotarło
+      const locked = p.locked || (p.leaveLimit > 0 && used >= p.leaveLimit);
+      if (locked && phaseRef.current === "running") goTo("locked");
+      if (phaseRef.current === "locked") setUnlocked(!locked);
+    },
+    [showRemaining, openTest, endedElsewhere, goTo],
+  );
+
+  /**
+   * Odpowiedzi, licznik opuszczeń i czas idą na serwer jednym zapytaniem (test_draft).
+   * Dzięki temu po awarii komputera nauczyciel ma co ocenić. Bez migracji 064 zostaje
+   * samo pytanie o czas. Terminu i tak pilnuje baza przy zapisie wyniku.
+   */
+  const sync = useCallback(async () => {
+    const current = testRef.current;
+    if (!current || submittedRef.current || submittingRef.current) return;
+    if (syncingRef.current) {
+      syncAgainRef.current = true;
+      return;
+    }
+    syncingRef.current = true;
+    const supabase = getBrowserSupabase();
+    const { data, error } =
+      current.leaveLimit === null
+        ? await supabase.rpc("quiz_time", { p_session_id: current.sessionId })
+        : await supabase.rpc("test_draft", {
+            p_session_id: current.sessionId,
+            p_answers: sanitizeAnswers(
+              answersRef.current,
+              current.questions.length,
+            ),
+            p_tab_switches: tabSwitchesRef.current,
+          });
+    syncingRef.current = false;
+    if (!aliveRef.current || testRef.current?.sessionId !== current.sessionId)
+      return;
+
+    const parsed = error ? null : parseTestProgress(data);
+    if (parsed) applyProgress(parsed);
+    if (endsAtRef.current === null) {
+      // serwer nie podał terminu — odliczamy lokalnie, żeby zegar nie stanął
+      clockOffsetRef.current = 0;
+      endsAtRef.current = Date.now() + current.timeLimitSec * 1000;
+      showRemaining();
+    }
+    if (syncAgainRef.current) {
+      syncAgainRef.current = false;
+      void sync();
+    }
+  }, [applyProgress, showRemaining]);
 
   // ------------------------------------------------------------ 2. imię + start
   const start = async (e: React.FormEvent) => {
@@ -194,15 +421,11 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
     // rozpoczęta: kolejna próba dostawałaby „sesja już rozpoczęta" i odsyłała
     // ucznia z powrotem do PIN-u.
     setNameError(null);
-    if (document.fullscreenElement === null) {
-      try {
-        await document.documentElement.requestFullscreen();
-      } catch {
-        setNameError(
-          "Test musi działać na pełnym ekranie. Zezwól przeglądarce na pełny ekran i kliknij „Rozpocznij test” jeszcze raz.",
-        );
-        return;
-      }
+    if (!(await enterFullscreen())) {
+      setNameError(
+        "Test musi działać na pełnym ekranie. Zezwól przeglądarce na pełny ekran i kliknij „Rozpocznij test” jeszcze raz.",
+      );
+      return;
     }
 
     setStarting(true);
@@ -213,7 +436,7 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
     setStarting(false);
 
     if (error) {
-      if (SESSION_ERRORS.some((s) => error.message.includes(s))) {
+      if (SESSION_ERRORS.some((x) => error.message.includes(x))) {
         resetToPin(friendlyError(error));
         return;
       }
@@ -226,171 +449,315 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
       return;
     }
 
-    // Tasowanie na czas tego podejścia (Fisher–Yates). Dane testu w bazie zostają
-    // bez zmian, odpowiedzi trzymamy pod oryginalnymi indeksami pytań.
-    setOrder(shuffle(test.questions.map((_, i) => i)));
-    const columns: Record<number, string[]> = {};
-    test.questions.forEach((q, i) => {
-      if (q.type === "matching") columns[i] = shuffle(q.right);
-    });
-    setRightColumns(columns);
-
     // Od tego miejsca nic nie może przerwać startu — sesja jest już zużyta.
+    const layout = newLayout(test.questions);
+    setOrder(layout.order);
+    setRightColumns(layout.rightColumns);
     setStudentName(name);
-    await syncClock(test.sessionId);
+    await sync();
     setStep(0);
-    setPhase("running");
+    goTo("running");
   };
 
-  /**
-   * Termin końca bierzemy z serwera — zmiana zegara w systemie nic nie daje.
-   * Gdy serwer nie odpowie (np. nie wgrano jeszcze migracji 009), odliczamy
-   * lokalnie od limitu testu, żeby zegar nie stanął. Prawdziwego terminu i tak
-   * pilnuje baza przy zapisie wyniku.
-   */
-  const syncClock = useCallback(
-    async (sessionId: string) => {
-      const { data, error } = await getBrowserSupabase().rpc("quiz_time", {
-        p_session_id: sessionId,
-      });
-      const parsed = error ? null : parseServerTime(data);
+  // ------------------------------------------------------------ powrót po odświeżeniu
+  const resume = async () => {
+    if (!draft || resuming) return;
+    setResumeError(null);
+    if (!(await enterFullscreen())) {
+      setResumeError(
+        "Test musi działać na pełnym ekranie. Zezwól przeglądarce na pełny ekran i spróbuj jeszcze raz.",
+      );
+      return;
+    }
+    setResuming(true);
+    const { data, error } = await getBrowserSupabase().rpc("test_resume", {
+      p_session_id: draft.sessionId,
+    });
+    setResuming(false);
+    const parsed = error ? null : parseTestResume(data);
+    if (parsed === null) {
+      setResumeError(
+        friendlyError(
+          error,
+          "Nie udało się wczytać testu. Odpowiedzi są bezpieczne, spróbuj jeszcze raz.",
+        ),
+      );
+      return;
+    }
+    if (!parsed.ok) {
+      clearTestDraft(testId);
+      resetToPin(
+        parsed.reason === "submitted"
+          ? "Ten test został już oddany. Wynik widzi nauczyciel."
+          : parsed.reason === "expired"
+            ? "Czas tego testu już minął. Zapisane odpowiedzi widzi nauczyciel."
+            : "Tego podejścia już nie ma. Wpisz PIN, żeby zacząć od nowa.",
+      );
+      return;
+    }
 
-      if (parsed === null || parsed.endsAt === null) {
-        if (endsAtRef.current === null) {
-          console.warn(
-            "Brak czasu z serwera — odliczanie lokalne do czasu najbliższej synchronizacji.",
-          );
-          clockOffsetRef.current = 0;
-          endsAtRef.current = Date.now() + limitSec * 1000;
-        }
-      } else {
-        clockOffsetRef.current = parsed.serverNow - Date.now();
-        endsAtRef.current = parsed.endsAt;
-      }
+    const { test: opened, progress, studentName: name } = parsed.value;
+    const n = opened.questions.length;
+    const saved = restoreLayout(draft, opened.questions);
+    const layout = saved ?? { step: 0, ...newLayout(opened.questions) };
+    const restored =
+      saved?.answers ??
+      parsed.value.answers ??
+      Array<QuizAnswer>(n).fill(null);
+    openTest(opened);
+    setOrder(layout.order);
+    setRightColumns(layout.rightColumns);
+    setStep(layout.step);
+    setAnswers(restored);
+    answersRef.current = restored;
+    setStudentName(name);
+    setDraft(null);
 
-      const endsAt = endsAtRef.current;
-      if (endsAt !== null) {
-        setRemaining(
-          Math.max(
-            0,
-            Math.round((endsAt - (Date.now() + clockOffsetRef.current)) / 1000),
-          ),
-        );
-      }
-    },
-    [limitSec],
-  );
+    // Dłuższa nieobecność liczy się jak opuszczenie okna, ale sama nigdy nie wstrzymuje
+    // testu: awaria komputera nie może go odebrać.
+    const limit = opened.leaveLimit ?? OLD_LEAVE_LIMIT;
+    const room = limit === 0 || progress.leavesUsed + 1 < limit;
+    tabSwitchesRef.current =
+      progress.tabSwitches +
+      (room && Date.now() - draft.seenAt > GAP_COUNTS_MS ? 1 : 0);
+    goTo("running");
+    applyProgress(progress); // może od razu przejść do „locked”
+    void sync();
+  };
+
+  const startFresh = async () => {
+    if (
+      await confirmDialog({
+        title: "Zacząć nowy test?",
+        message: `Na tym komputerze jest rozpoczęty test: ${draft?.name ?? ""}. Jeśli to Twój test, wróć do niego.\n\nPo rozpoczęciu nowego nie da się tu wrócić do poprzedniego. Zapisane odpowiedzi zobaczy nauczyciel.`,
+        confirmLabel: "Zaczynam nowy",
+        cancelLabel: "Wstecz",
+        tone: "danger",
+      })
+    ) {
+      clearTestDraft(testId);
+      resetToPin(null);
+    }
+  };
 
   // ------------------------------------------------------------ 3. wysłanie
-  const submit = useCallback(
-    async (reason: EndedReason = "completed") => {
-      if (!test || submittingRef.current || submittedRef.current) return;
-      submittingRef.current = true;
-      lastReasonRef.current = reason;
-      setPhase("submitting");
-      setErrorMsg(null);
-
-      const { data, error } = await getBrowserSupabase().rpc("submit_attempt", {
-        p_session_id: test.sessionId,
-        p_answers: sanitizeAnswers(answersRef.current, test.questions.length),
-        p_ended_reason: reason,
-        p_tab_switches: tabSwitchesRef.current,
-      });
-      submittingRef.current = false;
-
-      if (error) {
-        const fatal =
-          isDuplicateAttempt(error) ||
-          SESSION_ERRORS.some((s) => error.message.includes(s));
-        if (fatal) submittedRef.current = true;
-        setCanRetry(!fatal);
-        setErrorMsg(
-          friendlyError(
-            error,
-            "Nie udało się zapisać wyniku. Sprawdź internet i spróbuj ponownie.",
-          ),
-        );
-        setPhase("error");
-        return;
-      }
-      const parsed = parseSubmitResult(data);
-      if (!parsed) {
-        setCanRetry(false);
-        setErrorMsg("Wynik zapisano, ale nie udało się go wyświetlić.");
-        setPhase("error");
-        return;
-      }
-      submittedRef.current = true;
-      setResult(parsed);
-      setPhase("done");
-      if (document.fullscreenElement)
-        void document.exitFullscreen().catch(() => undefined);
-    },
-    [test],
+  const pause = useCallback(
+    (ms: number) =>
+      new Promise<void>((resolve) => {
+        const done = () => {
+          window.clearTimeout(id);
+          wakeRef.current = null;
+          resolve();
+        };
+        const id = window.setTimeout(done, ms);
+        wakeRef.current = done;
+      }),
+    [],
   );
 
-  // Nadzór: przełączenie karty, przejście do innego okna albo wyjście
-  // z pełnego ekranu. Pierwsze → ostrzeżenie, drugie → koniec testu.
-  const {
-    countRef: tabCountRef,
-    showWarning,
-    dismissWarning,
-    lastKind,
-  } = useProctorGuard({
-    active: phase === "running",
-    watchFullscreen: true,
-    onViolation: (_kind, count) => {
-      tabSwitchesRef.current = count;
+  const submit = useCallback(
+    async (reason: EndedReason = "completed") => {
+      const current = testRef.current;
+      if (!current || submittingRef.current || submittedRef.current) return;
+      submittingRef.current = true;
+      lastReasonRef.current = reason;
+      goTo("submitting");
+      setErrorMsg(null);
+      if (reason === "time_up") await pause(Math.random() * TIME_UP_SPREAD_MS);
+
+      // Brak sieci albo przeciążony serwer: ponawiamy sami, z rosnącym odstępem.
+      for (let attempt = 0; aliveRef.current; attempt++) {
+        const { data, error } = await getBrowserSupabase().rpc(
+          "submit_attempt",
+          {
+            p_session_id: current.sessionId,
+            p_answers: sanitizeAnswers(
+              answersRef.current,
+              current.questions.length,
+            ),
+            p_ended_reason: reason,
+            p_tab_switches: tabSwitchesRef.current,
+          },
+        );
+        if (!aliveRef.current) return;
+
+        if (error && isRetryable(error)) {
+          const wait = retryDelayMs(attempt);
+          setRetryAt(Date.now() + wait);
+          await pause(wait);
+          setRetryAt(null);
+          continue;
+        }
+
+        submittingRef.current = false;
+        if (error) {
+          // poprzednia próba dotarła, tylko odpowiedź zginęła po drodze
+          if (isDuplicateAttempt(error)) {
+            endedElsewhere();
+            return;
+          }
+          const fatal = SESSION_ERRORS.some((x) => isError(error, x));
+          if (fatal) {
+            submittedRef.current = true;
+            clearTestDraft(testId);
+          }
+          setCanRetry(!fatal);
+          setSavedElsewhere(false);
+          setErrorMsg(
+            friendlyError(
+              error,
+              "Nie udało się zapisać wyniku. Spróbuj ponownie.",
+            ),
+          );
+          goTo("error");
+          return;
+        }
+
+        submittedRef.current = true;
+        clearTestDraft(testId);
+        leaveFullscreen();
+        const parsed = parseSubmitResult(data);
+        if (!parsed) {
+          setCanRetry(false);
+          setErrorMsg("Wynik zapisano, ale nie udało się go wyświetlić.");
+          goTo("error");
+          return;
+        }
+        setResult(parsed);
+        goTo("done");
+        return;
+      }
     },
-    onLimitExceeded: (count) => {
-      tabSwitchesRef.current = count;
-      void submit("tab_switch");
-    },
-  });
+    [testId, goTo, pause, endedElsewhere],
+  );
+
+  // ------------------------------------------------------------ nadzór
+  /** Szkic w przeglądarce: powrót po odświeżeniu w to samo miejsce. */
+  const saveLocal = useCallback(() => {
+    const current = testRef.current;
+    // bez migracji 064 serwer nie odda pytań drugi raz, więc nie ma do czego wracać
+    if (!current || current.leaveLimit === null || submittedRef.current) return;
+    const now = Date.now();
+    writeTestDraft(testId, {
+      sessionId: current.sessionId,
+      name: studentName,
+      step,
+      order,
+      rightColumns,
+      answers: answersRef.current,
+      endsAt:
+        endsAtRef.current === null
+          ? now + current.timeLimitSec * 1000
+          : endsAtRef.current - clockOffsetRef.current,
+      seenAt: now,
+    });
+  }, [testId, studentName, step, order, rightColumns]);
+
+  const { showWarning, dismissWarning, lastKind, fullscreenLeft } =
+    useProctorGuard({
+      active: phase === "running",
+      onViolation: () => {
+        tabSwitchesRef.current += 1;
+        const used = tabSwitchesRef.current - leaveBaseRef.current;
+        setLeavesUsed(used);
+        if (leaveLimit > 0 && used >= leaveLimit) {
+          // stara baza nie umie wstrzymać testu, więc zostaje dawne zakończenie
+          if (test?.leaveLimit === null) {
+            void submit("tab_switch");
+            return;
+          }
+          setUnlocked(false);
+          goTo("locked");
+        }
+        void sync();
+      },
+    });
 
   // Egzamin tylko w jednej karcie — druga dostaje ekran z informacją.
   const secondTab = useSingleTabLock(`test-${testId}`, phase !== "pin");
 
-  // licznik trzymamy też w refie widocznym dla submit()
-  useEffect(() => {
-    tabSwitchesRef.current = tabCountRef.current;
-  });
-
   // Odliczanie względem terminu z serwera (a nie zegara systemowego ucznia).
+  // Wstrzymany test też ma swój koniec — czas nie staje.
+  const ticking = phase === "running" || phase === "locked";
   useEffect(() => {
-    if (phase !== "running") return;
+    if (!ticking) return;
     const tick = () => {
-      const endsAt = endsAtRef.current;
-      if (endsAt === null) return;
-      const serverNow = Date.now() + clockOffsetRef.current;
-      const left = Math.max(0, Math.round((endsAt - serverNow) / 1000));
-      setRemaining(left);
-      if (left <= 0) {
-        setTimedOut(true);
-        void submit("time_up");
-      }
+      if (showRemaining() !== 0) return;
+      setTimedOut(true);
+      void submit(phaseRef.current === "locked" ? "tab_switch" : "time_up");
     };
     tick();
     const id = window.setInterval(tick, 250);
     return () => window.clearInterval(id);
-  }, [phase, submit]);
+  }, [ticking, showRemaining, submit]);
 
-  // Co 15 s pytamy serwer o czas — przestawienie zegara w systemie zostaje
-  // wyprostowane przy najbliższej synchronizacji.
+  // Stałe uzgadnianie z serwerem: prostuje przestawiony zegar, zapisuje odpowiedzi,
+  // a we wstrzymanym teście sprawdza, czy nauczyciel już wpuścił ucznia.
   useEffect(() => {
-    if (phase !== "running" || !test) return;
-    const id = window.setInterval(() => void syncClock(test.sessionId), 15000);
-    return () => window.clearInterval(id);
-  }, [phase, test, syncClock]);
+    if (!ticking) return;
+    let id: number;
+    const plan = () => {
+      id = window.setTimeout(
+        () => {
+          void sync();
+          plan();
+        },
+        jitterMs(phase === "locked" ? 8000 : SYNC_MS),
+      );
+    };
+    plan();
+    return () => window.clearTimeout(id);
+  }, [ticking, phase, sync]);
 
-  // Ostrzeżenie przed opuszczeniem strony — wyjście przerywa podejście
-  // (stanu połowicznego testu nie zapisujemy).
+  // Każda zmiana odpowiedzi: od razu do przeglądarki, po chwili na serwer.
   useEffect(() => {
     if (phase !== "running") return;
+    saveLocal();
+    const id = window.setTimeout(() => void sync(), SYNC_AFTER_CHANGE_MS);
+    return () => window.clearTimeout(id);
+  }, [phase, answers, saveLocal, sync]);
+
+  // „Ostatnio widziany” — po powrocie wiadomo, jak długa była przerwa.
+  useEffect(() => {
+    if (!ticking) return;
+    const id = window.setInterval(saveLocal, 5000);
+    window.addEventListener("pagehide", saveLocal);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("pagehide", saveLocal);
+    };
+  }, [ticking, saveLocal]);
+
+  // Pytanie przeglądarki przed zamknięciem strony. Odpowiedzi nie przepadną,
+  // ale czas płynie dalej, więc przypadkowe wyjście kosztuje.
+  const unsent = ticking || phase === "submitting";
+  useEffect(() => {
+    if (!unsent) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [phase]);
+  }, [unsent]);
+
+  /** Nauczyciel wpuścił z powrotem: kliknięcie wraca na pełny ekran i do pytania. */
+  const backFromLock = async () => {
+    if (!(await enterFullscreen())) return;
+    dismissWarning();
+    setUnlocked(false);
+    goTo("running");
+  };
+
+  const submitLocked = async () => {
+    if (
+      await confirmDialog({
+        title: "Oddać test?",
+        message:
+          "Oddasz test z odpowiedziami, które masz teraz. Nie będzie można do niego wrócić.",
+        confirmLabel: "Oddaję test",
+        cancelLabel: "Czekam na nauczyciela",
+      })
+    )
+      void submit("tab_switch");
+  };
 
   const questionIndex = order[step] ?? 0;
   const setAnswer = (value: QuizAnswer) =>
@@ -426,6 +793,46 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
     return (
       <SecondTabBlocked title="Ten test jest już otwarty w innej karcie" />
     );
+
+  // ================================================================ POWRÓT PO ODŚWIEŻENIU
+  if (phase === "resume" && draft) {
+    return (
+      <div className="mx-auto max-w-md animate-fade-up">
+        <div className="card p-6 text-center sm:p-8">
+          {header}
+          <RotateCcw size={36} className="mx-auto mt-6 text-accent" aria-hidden />
+          <p className="mt-4 text-lg font-semibold">
+            Masz rozpoczęty test: {draft.name}
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            Odpowiedzi są zapisane, ale czas płynie dalej. Wrócisz do tego samego
+            pytania.
+          </p>
+          {resumeError && (
+            <p className="alert-error mt-4 text-left" role="alert">
+              {resumeError}
+            </p>
+          )}
+          <button
+            type="button"
+            className="btn-primary mt-6 w-full py-3"
+            disabled={resuming}
+            onClick={() => void resume()}
+          >
+            {resuming ? "Wczytywanie…" : "Wracam do testu"}
+          </button>
+          <button
+            type="button"
+            className="btn-ghost mt-3 w-full"
+            disabled={resuming}
+            onClick={() => void startFresh()}
+          >
+            To nie ja, zaczynam nowy
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // ================================================================ PIN
   if (phase === "pin") {
@@ -537,8 +944,12 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
           <ul className="mt-4 space-y-1 text-left text-xs leading-relaxed text-muted">
             <li>• Test otworzy się na pełnym ekranie i musi w nim pozostać.</li>
             <li>
-              • Zmiana karty lub przejście do innego okna są rejestrowane; za
-              drugim razem test kończy się sam.
+              • Zmiana karty lub przejście do innego okna są rejestrowane
+              {leaveLimit === 0
+                ? "."
+                : test?.leaveLimit === null
+                  ? "; za drugim razem test kończy się sam."
+                  : `; opuszczenie nr ${leaveLimit} wstrzyma test do decyzji nauczyciela.`}
             </li>
             <li>
               • Czas liczy serwer — zmiana zegara w komputerze nic nie daje.
@@ -547,6 +958,12 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
               • Pytania są w losowej kolejności, a do poprzedniego pytania nie
               można wrócić.
             </li>
+            {test?.leaveLimit !== null && (
+              <li>
+                • Odpowiedzi zapisują się same. Po awarii otwórz ten test
+                ponownie na tym samym komputerze.
+              </li>
+            )}
           </ul>
         </div>
       </div>
@@ -568,14 +985,14 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
       <div className="mx-auto max-w-2xl animate-fade-up space-y-4">
         {result.endedReason === "tab_switch" && (
           <div className="alert-error text-center font-medium" role="alert">
-            Test zakończony automatycznie — wykryto zmianę karty. Pytania bez
+            Test zakończony po przekroczeniu limitu opuszczeń okna. Pytania bez
             odpowiedzi zostały policzone jako błędne.
           </div>
         )}
         <div className="card p-6 text-center sm:p-8">
           <p className="eyebrow">
             {result.endedReason === "tab_switch"
-              ? "// zakończony automatycznie"
+              ? "// zakończony po opuszczeniu okna"
               : result.endedReason === "time_up" || timedOut
                 ? "// czas minął"
                 : "// test zakończony"}
@@ -622,7 +1039,7 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
           </p>
           {result.tabSwitchCount > 0 && (
             <p className="mt-2 text-sm text-warn">
-              Opuszczenia karty w trakcie testu: {result.tabSwitchCount}
+              Opuszczenia okna w trakcie testu: {result.tabSwitchCount}
             </p>
           )}
         </div>
@@ -714,8 +1131,14 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
   if (phase === "error") {
     return (
       <div className="card mx-auto max-w-md animate-fade-up p-8 text-center">
-        <TriangleAlert size={32} className="mx-auto text-warn" aria-hidden />
-        <p className="mt-3 text-lg font-semibold">Coś poszło nie tak</p>
+        {savedElsewhere ? (
+          <CircleCheckBig size={32} className="mx-auto text-accent" aria-hidden />
+        ) : (
+          <TriangleAlert size={32} className="mx-auto text-warn" aria-hidden />
+        )}
+        <p className="mt-3 text-lg font-semibold">
+          {savedElsewhere ? "Test oddany" : "Coś poszło nie tak"}
+        </p>
         <p className="mt-1 text-muted">{errorMsg}</p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           {canRetry && (
@@ -735,6 +1158,49 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
     );
   }
 
+  // ================================================================ WSTRZYMANY
+  if (phase === "locked") {
+    return (
+      <div className="card mx-auto max-w-md animate-fade-up border-warn/50 p-6 text-center sm:p-8">
+        <CirclePause size={40} className="mx-auto text-warn" aria-hidden />
+        <h1 className="mt-4 text-2xl font-bold">
+          {unlocked ? "Możesz wrócić do testu" : "Test wstrzymany"}
+        </h1>
+        <p className="mt-3 leading-relaxed text-muted">
+          {unlocked
+            ? "Nauczyciel wpuścił Cię z powrotem. Odpowiedzi są na miejscu."
+            : `${studentName}, okno testu zostało opuszczone za dużo razy. Zgłoś się do nauczyciela, może wpuścić Cię z powrotem. Odpowiedzi są zapisane.`}
+        </p>
+        <p className="mt-4 text-sm text-muted">
+          Czas płynie dalej, zostało{" "}
+          <span className="font-mono text-warn">{formatDuration(remaining)}</span>
+        </p>
+        {unlocked ? (
+          <button
+            type="button"
+            className="btn-primary mt-6 w-full py-3"
+            onClick={() => void backFromLock()}
+          >
+            Wracam do testu
+          </button>
+        ) : (
+          <>
+            <p className="mt-6 animate-pulse text-sm text-muted">
+              Czekam na decyzję nauczyciela, strona sprawdza ją sama…
+            </p>
+            <button
+              type="button"
+              className="btn-ghost mt-4 w-full"
+              onClick={() => void submitLocked()}
+            >
+              Oddaję test teraz
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
+
   // ================================================================ PYTANIA
   if (!test) return null;
   const q = test.questions[questionIndex];
@@ -747,15 +1213,31 @@ export function Quiz({ testId, title, timeLimitSec, questionCount }: Props) {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      {showWarning && (
+      {phase === "running" && showWarning && (
         <ProctorWarning
           kind={lastKind}
+          consequence={leaveConsequence(
+            leavesUsed,
+            leaveLimit,
+            test.leaveLimit === null
+              ? "zakończy test automatycznie"
+              : "wstrzyma test",
+          )}
           onConfirm={dismissWarning}
-          onReturnFullscreen={() =>
-            void document.documentElement
-              .requestFullscreen()
-              .catch(() => undefined)
-          }
+          onReturnFullscreen={() => void enterFullscreen()}
+        />
+      )}
+      {phase === "running" && !showWarning && fullscreenLeft !== null && (
+        <FullscreenReturn
+          secondsLeft={fullscreenLeft}
+          onReturn={() => void enterFullscreen()}
+        />
+      )}
+      {retryAt !== null && (
+        <RetryNotice
+          at={retryAt}
+          text="Serwer nie odpowiada. Odpowiedzi są bezpieczne na tym komputerze, nie zamykaj strony."
+          onNow={() => wakeRef.current?.()}
         />
       )}
 

@@ -12,11 +12,14 @@ import {
   type EndedReason,
   type Json,
   type OpenedTest,
+  type OpenTestSession,
   type OpenTestFailure,
   type PublicQuestion,
   type QuestionType,
   type QuizAnswer,
+  type ResumedTest,
   type SubmitResult,
+  type TestProgress,
 } from "@/types/db";
 
 export const LIMITS = {
@@ -572,12 +575,103 @@ export function parseOpenTest(
     const r = json.reason;
     return r === "bad_pin" || r === "rate_limited" || r === "not_found" ? { ok: false, reason: r } : null;
   }
+  const value = json.ok === true ? parseOpenedTest(json) : null;
+  return value ? { ok: true, value } : null;
+}
+
+const leaveLimitOf = (v: unknown): number | null =>
+  typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null;
+
+/** Treść testu — ten sam kształt oddają open_test i test_resume. */
+function parseOpenedTest(json: Record<string, unknown>): OpenedTest | null {
   const { session_id, title, time_limit, questions } = json;
   const qs = parseQuestions(questions);
-  if (json.ok !== true || !isUuid(session_id) || typeof title !== "string" || typeof time_limit !== "number" || !qs) {
-    return null;
+  if (!isUuid(session_id) || typeof title !== "string" || typeof time_limit !== "number" || !qs) return null;
+  return {
+    sessionId: session_id,
+    title,
+    timeLimitSec: time_limit,
+    questions: qs,
+    leaveLimit: leaveLimitOf(json.leave_limit),
+  };
+}
+
+/** Stan trwającego testu: test_draft i test_resume (064), a bez tej migracji quiz_time. */
+export function parseTestProgress(json: unknown): TestProgress | null {
+  const time = parseServerTime(json);
+  if (time === null || !isRecord(json)) return null;
+  const int = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  return {
+    ...time,
+    submitted: json.submitted === true,
+    tabSwitches: int(json.tab_switches),
+    leavesUsed: int(json.leaves_used),
+    leaveLimit: leaveLimitOf(json.leave_limit),
+    locked: json.locked === true,
+  };
+}
+
+/** Odpowiedzi z bazy albo z przeglądarki: zła długość lub kształt = traktujemy jak brak. */
+export function parseQuizAnswers(json: unknown, total: number): QuizAnswer[] | null {
+  if (!Array.isArray(json) || json.length > total) return null;
+  const out: QuizAnswer[] = [];
+  for (let i = 0; i < total; i++) {
+    const a: unknown = json[i] ?? null;
+    if (a === null || typeof a === "string") out.push(a);
+    else if (Array.isArray(a) && a.every((x): x is string | null => x === null || typeof x === "string")) out.push(a);
+    else return null;
   }
-  return { ok: true, value: { sessionId: session_id, title, timeLimitSec: time_limit, questions: qs } };
+  return out;
+}
+
+export type TestResumeFailure = "not_found" | "submitted" | "expired";
+
+export function parseTestResume(
+  json: unknown,
+): { ok: true; value: ResumedTest } | { ok: false; reason: TestResumeFailure } | null {
+  if (!isRecord(json)) return null;
+  if (json.ok === false) {
+    const r = json.reason;
+    return r === "not_found" || r === "submitted" || r === "expired" ? { ok: false, reason: r } : null;
+  }
+  const test = json.ok === true ? parseOpenedTest(json) : null;
+  const progress = parseTestProgress(json);
+  if (!test || !progress || !isUuid(json.test_id) || typeof json.student_name !== "string") return null;
+  return {
+    ok: true,
+    value: {
+      test,
+      testId: json.test_id,
+      studentName: json.student_name,
+      answers: parseQuizAnswers(json.answers, test.questions.length),
+      progress,
+    },
+  };
+}
+
+/** Lista „Niedokończone testy” w panelu nauczyciela (test_sessions_open). */
+export function parseOpenSessions(json: unknown): OpenTestSession[] {
+  if (!Array.isArray(json)) return [];
+  const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  return json.flatMap((r: unknown) =>
+    isRecord(r) && isUuid(r.id) && typeof r.started_at === "string" && typeof r.ends_at === "string"
+      ? [
+          {
+            id: r.id,
+            studentName: typeof r.student_name === "string" ? r.student_name : "",
+            testTitle: typeof r.test_title === "string" ? r.test_title : "",
+            startedAt: r.started_at,
+            endsAt: r.ends_at,
+            savedAt: typeof r.saved_at === "string" ? r.saved_at : null,
+            answered: n(r.answered),
+            total: n(r.total),
+            tabSwitches: n(r.tab_switches),
+            resumes: n(r.resumes),
+            locked: r.locked === true,
+          },
+        ]
+      : [],
+  );
 }
 
 export function parseCreateTestResult(json: unknown): { id: string; pin: string } | null {

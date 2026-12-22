@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { OpenTests } from "@/components/admin/OpenTests";
 import { QuestionAnalysis } from "@/components/admin/QuestionAnalysis";
 import { friendlyError } from "@/lib/errors";
 import { getBrowserSupabase } from "@/lib/supabase/client";
@@ -204,6 +205,7 @@ export function ResultsTab() {
         )
       ) : (
         <>
+          <OpenTests onGraded={() => void load()} />
           <div className="flex flex-wrap items-center gap-3">
             <input
               className="input max-w-xs"

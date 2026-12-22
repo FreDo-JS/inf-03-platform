@@ -14,6 +14,7 @@ import type {
   PeerCheckItem,
   PeerState,
   PracticalEndedReason,
+  PracticalTime,
   PracticeListItem,
   PracticeTask,
   ProjectFile,
@@ -55,6 +56,9 @@ const attemptStatus = (v: unknown): AttemptStatus =>
 export const endedReason = (v: unknown): PracticalEndedReason | null =>
   ENDED_REASONS.find((s) => s === v) ?? null;
 
+/** Limit opuszczeń, gdy baza go nie podaje (sprzed migracji 064 był wpisany na stałe). */
+const DEFAULT_LEAVE_LIMIT = 2;
+
 export function parseAttemptState(v: unknown): AttemptState | null {
   if (!isRecord(v)) return null;
   const session = isRecord(v.session) ? v.session : null;
@@ -68,10 +72,12 @@ export function parseAttemptState(v: unknown): AttemptState | null {
     files: parseFiles(v.files),
     resultToken: str(v.result_token),
     tabSwitchCount: num(v.tab_switch_count),
+    leavesUsed: num(v.leaves_used, num(v.tab_switch_count)),
     lastSavedAt: nullableStr(v.last_saved_at),
     endedReason: endedReason(v.ended_reason),
     session: {
       id: str(session.id),
+      leaveLimit: num(session.leave_limit, DEFAULT_LEAVE_LIMIT),
       status: sessionStatus(session.status),
       allowPaste: bool(session.allow_paste, true),
       minutes: num(session.minutes, 150),
@@ -112,15 +118,49 @@ export function parseJoin(v: unknown): JoinOutcome | null {
   return { ok: true, attemptToken: v.attempt_token, state };
 }
 
-export function parseSave(v: unknown): { savedAt: string; endsAt: string | null; serverNow: string } | null {
+/** `throttled` = serwer NIC nie zapisał (poprzedni zapis był przed chwilą) — trzeba ponowić. */
+export function parseSave(
+  v: unknown,
+): { savedAt: string; endsAt: string | null; serverNow: string; throttled: boolean } | null {
   if (!isRecord(v) || v.ok !== true) return null;
-  return { savedAt: str(v.saved_at), endsAt: nullableStr(v.ends_at), serverNow: str(v.server_now) };
+  return {
+    savedAt: str(v.saved_at),
+    endsAt: nullableStr(v.ends_at),
+    serverNow: str(v.server_now),
+    throttled: bool(v.throttled),
+  };
 }
 
-export function parseEvent(v: unknown): { tabSwitchCount: number; largePasteCount: number; shouldEnd: boolean } | null {
+/** Odpowiedź practical_time. Bez niej uczeń nie dowie się, że nauczyciel zakończył sesję. */
+export function parsePracticalTime(v: unknown): PracticalTime | null {
+  if (!isRecord(v)) return null;
+  const serverNow = Date.parse(str(v.server_now));
+  if (Number.isNaN(serverNow)) return null;
+  const endsAt = Date.parse(str(v.ends_at));
+  return {
+    serverNow,
+    endsAt: Number.isNaN(endsAt) ? null : endsAt,
+    // nieznany status zostawiamy jako trwającą pracę — pomyłka nie może zamknąć edytora
+    sessionStatus: SESSION_STATUSES.find((s) => s === v.session_status) ?? "active",
+    attemptStatus: attemptStatus(v.attempt_status),
+    endedReason: endedReason(v.ended_reason),
+    leavesUsed: num(v.leaves_used, num(v.tab_switch_count)),
+    leaveLimit: num(v.leave_limit, DEFAULT_LEAVE_LIMIT),
+  };
+}
+
+export function parseEvent(v: unknown): {
+  tabSwitchCount: number;
+  leavesUsed: number;
+  leaveLimit: number;
+  largePasteCount: number;
+  shouldEnd: boolean;
+} | null {
   if (!isRecord(v) || v.ok !== true) return null;
   return {
     tabSwitchCount: num(v.tab_switch_count),
+    leavesUsed: num(v.leaves_used, num(v.tab_switch_count)),
+    leaveLimit: num(v.leave_limit, DEFAULT_LEAVE_LIMIT),
     largePasteCount: num(v.large_paste_count),
     shouldEnd: bool(v.should_end),
   };
@@ -177,10 +217,16 @@ export function parsePeerChecks(v: unknown): PeerCheck[] {
   return out;
 }
 
-export function parseSubmit(v: unknown): { resultToken: string; endedReason: PracticalEndedReason | null } | null {
+/** `already` = praca była oddana wcześniej (np. przez „Zakończ sesję”), a te pliki NIE zostały przyjęte. */
+export function parseSubmit(
+  v: unknown,
+): { resultToken: string; endedReason: PracticalEndedReason | null; already: boolean } | null {
   if (!isRecord(v) || v.ok !== true || typeof v.result_token !== "string") return null;
-  return { resultToken: v.result_token, endedReason: endedReason(v.ended_reason) };
+  return { resultToken: v.result_token, endedReason: endedReason(v.ended_reason), already: bool(v.already) };
 }
+
+/** practical_late_files: czy serwer przyjął zmiany dosłane po „Zakończ sesję”. */
+export const parseLateFiles = (v: unknown): boolean => isRecord(v) && v.ok === true;
 
 export function parseResult(v: unknown): ResultPayload | null {
   if (!isRecord(v)) return null;

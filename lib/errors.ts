@@ -21,9 +21,16 @@ const BY_MESSAGE: Record<string, string> = {
   rate_limited: "Za dużo podejść w krótkim czasie. Odczekaj minutę i spróbuj ponownie.",
   // utwardzenie praktyki (057)
   locked_file_modified: "Ten plik zadania (baza.sql albo obraz) jest tylko do odczytu i nie można go zmienić.",
-  tab_switch_limit: "Przekroczono limit zmian kart — praca została zablokowana.",
+  tab_switch_limit: "Przekroczono limit opuszczeń okna — praca została zablokowana.",
   session_not_active: "Sesja nie jest aktywna.",
   already_submitted: "Praca została już oddana.",
+  // sprawdzian bez utraty pracy (064)
+  attempt_invalid: "Ta praca nie jest już dostępna na tym komputerze.",
+  attempt_not_found: "Tej pracy już nie ma — odśwież listę.",
+  attempt_reviewed: "Ta praca jest już oceniona, więc nie można jej przywrócić.",
+  session_in_progress: "Uczeń nadal pisze ten test. Oceń go po zakończeniu czasu.",
+  invalid_files: "Plik jest za duży albo ma niedozwoloną nazwę.",
+  unexpected_file: "W tym zadaniu nie można dodawać nowych plików.",
 };
 
 export function friendlyError(err: MaybeError, fallback = "Coś poszło nie tak. Spróbuj ponownie."): string {

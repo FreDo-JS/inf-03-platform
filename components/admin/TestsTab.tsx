@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { LeaveLimitSelect } from "@/components/admin/LeaveLimitSelect";
 import { friendlyError } from "@/lib/errors";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { TEST_SUMMARY_COLUMNS, pluralPytania, toSummaries, type TestSummary } from "@/lib/tests";
@@ -10,7 +11,11 @@ import { PinPresenter } from "./PinPresenter";
 import { Calendar, Check, ExternalLink, MonitorPlay, RefreshCw, Timer } from "lucide-react";
 import { confirmDialog } from "@/lib/dialog";
 
-type TestWithPin = TestSummary & { pin: string | null };
+type TestWithPin = TestSummary & {
+  pin: string | null;
+  /** po ilu opuszczeniach okna test staje; null = baza bez migracji 064 */
+  leaveLimit: number | null;
+};
 
 export function TestsTab() {
   const [tests, setTests] = useState<TestWithPin[] | null>(null);
@@ -23,9 +28,11 @@ export function TestsTab() {
 
   const load = useCallback(async () => {
     const supabase = getBrowserSupabase();
-    const [t, k] = await Promise.all([
+    // limit opuszczeń osobnym zapytaniem: bez migracji 064 zawiedzie tylko ono, a lista testów zostanie
+    const [t, k, l] = await Promise.all([
       supabase.from("tests").select(TEST_SUMMARY_COLUMNS).order("created_at", { ascending: false }),
       supabase.from("test_keys").select("test_id, pin"),
+      supabase.from("tests").select("id, leave_limit"),
     ]);
     if (t.error || k.error) {
       setError(friendlyError(t.error ?? k.error, "Nie udało się pobrać testów."));
@@ -33,7 +40,10 @@ export function TestsTab() {
       return;
     }
     const pins = new Map(k.data.map((r) => [r.test_id, r.pin]));
-    setTests(toSummaries(t.data).map((s) => ({ ...s, pin: pins.get(s.id) ?? null })));
+    const limits = new Map((l.data ?? []).map((r) => [r.id, r.leave_limit ?? null]));
+    setTests(
+      toSummaries(t.data).map((s) => ({ ...s, pin: pins.get(s.id) ?? null, leaveLimit: limits.get(s.id) ?? null })),
+    );
   }, []);
 
   useEffect(() => {
@@ -69,6 +79,19 @@ export function TestsTab() {
     }
     setTests((prev) => (prev ?? []).map((x) => (x.id === t.id ? { ...x, pin: pin.value } : x)));
     setRevealed((prev) => new Set(prev).add(t.id));
+  };
+
+  const changeLimit = async (t: TestWithPin, limit: number) => {
+    if (busyId || !isUuid(t.id)) return;
+    setBusyId(t.id);
+    setError(null);
+    const { error: dbError } = await getBrowserSupabase().from("tests").update({ leave_limit: limit }).eq("id", t.id);
+    setBusyId(null);
+    if (dbError) {
+      setError(friendlyError(dbError, "Nie udało się zmienić limitu opuszczeń okna."));
+      return;
+    }
+    setTests((prev) => (prev ?? []).map((x) => (x.id === t.id ? { ...x, leaveLimit: limit } : x)));
   };
 
   const copyPin = async (t: TestWithPin) => {
@@ -177,6 +200,21 @@ export function TestsTab() {
                   <Link href={`/testy/${t.id}`} className="btn-ghost btn-sm" target="_blank">
                     Podgląd <ExternalLink size={13} aria-hidden />
                   </Link>
+                  {t.leaveLimit !== null && (
+                    <span
+                      className="flex items-center gap-2 text-xs text-muted"
+                      title="Po tylu opuszczeniach okna test się wstrzymuje, a Ty decydujesz w zakładce Wyniki. „Bez limitu” = same ostrzeżenia."
+                    >
+                      <label htmlFor={`leave-${t.id}`}>limit opuszczeń okna</label>
+                      <LeaveLimitSelect
+                        id={`leave-${t.id}`}
+                        className="input w-auto px-2 py-1 text-xs"
+                        value={t.leaveLimit}
+                        onChange={(n) => void changeLimit(t, n)}
+                        disabled={busyId !== null}
+                      />
+                    </span>
+                  )}
                   <button
                     type="button"
                     className="btn-danger btn-sm ml-auto"

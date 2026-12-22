@@ -154,7 +154,9 @@ automatyczne działają (wzorzec 11/11, praca ze skryptem fałszującym → wykr
 **Pliki i limity**
 - Odrzucone: `../../../etc/passwd`, `index.php`, `shell.html.php`, `.htaccess`, nazwy ze spacją,
   nazwy > 40 znaków, plik > 200 KB, projekt > 1 MB, więcej niż 15 plików, pliki spoza zadania.
-- Limit 10 prób PIN-u na minutę z IP (praktyka) i 20 na 5 minut (quizy); nagłówek `cf-connecting-ip`
+- Limit błędnych PIN-ów (od migracji 064): praktyka 10 na minutę z urządzenia i 100 z adresu, quizy 20 na 5 minut
+  z urządzenia, 150 z adresu i 300 na test. Identyfikator urządzenia podaje przeglądarka, więc da się go podmienić —
+  przed zgadywaniem chroni limit adresu, a limit urządzenia pilnuje, żeby jedna osoba nie zablokowała całej klasy; nagłówek `cf-connecting-ip`
   ma pierwszeństwo, więc podmiana `x-forwarded-for` nie obeszła licznika.
 
 **Czas i punktacja**
