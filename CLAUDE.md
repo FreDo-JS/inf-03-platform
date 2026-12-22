@@ -373,8 +373,9 @@ zapisujemy tylko jako skrót.
 
 ## Szukanie w teorii
 
-Pole na górze zakładki **Teoria** (`components/teoria/SzukajTeorii.tsx`) szuka w treści notatek **obu** kwalifikacji, zapytanie
-zostaje w adresie (`/teoria?szukaj=join`). Notatki ważą ponad 1 MB, więc nie idą do przeglądarki: `GET /teoria/szukaj?q=`
+Pole na górze zakładki **Teoria** i **mapy nauki** (`components/teoria/SzukajTeorii.tsx`) szuka w treści notatek **obu**
+kwalifikacji, zapytanie zostaje w adresie (`/teoria?szukaj=join`, `/roadmap?szukaj=join`). Na mapie wyniki zaczynają się od
+kwalifikacji wybranej klasy (filtr można zmienić). Notatki ważą ponad 1 MB, więc nie idą do przeglądarki: `GET /teoria/szukaj?q=`
 trzyma w pamięci serwera indeks odświeżany co 5 minut (nowa notatka pojawia się w wynikach po tym czasie) i odsyła same trafienia.
 Indeks czyta klient bez ciasteczek (`lib/supabase/public.ts`), żeby nie zależał od czyjejś sesji. Gdy serwer nie odda treści,
 strona szuka w samych tytułach INF.03 i mówi o tym.

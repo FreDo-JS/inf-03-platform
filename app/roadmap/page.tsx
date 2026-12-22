@@ -3,11 +3,15 @@ import { RoadmapView } from "@/components/roadmap/RoadmapView";
 import { LINK_COLUMNS } from "@/lib/links";
 import { loadCategories, loadNoteIds, loadProgress, loadTeachers } from "@/lib/supabase/compat";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { MAX_ZNAKOW } from "@/lib/teoria/szukaj";
 
 export const metadata: Metadata = { title: "Mapa nauki" };
 export const dynamic = "force-dynamic";
 
-export default async function RoadmapPage() {
+type Props = { searchParams: Promise<{ szukaj?: string | string[] }> };
+
+export default async function RoadmapPage({ searchParams }: Props) {
+  const { szukaj } = await searchParams;
   const supabase = await getServerSupabase();
   const [cats, subs, prog, links, teachers, noteIds] = await Promise.all([
     loadCategories(supabase),
@@ -33,6 +37,7 @@ export default async function RoadmapPage() {
       initialLinks={links.data}
       teachers={teachers}
       noteIds={noteIds}
+      szukaj={typeof szukaj === "string" ? szukaj.slice(0, MAX_ZNAKOW) : ""}
     />
   );
 }

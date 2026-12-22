@@ -18,7 +18,10 @@ import {
   type SubtopicRow,
   type TeacherRow,
 } from "@/types/db";
+import { SzukajTeorii } from "@/components/teoria/SzukajTeorii";
+import type { Trafienie } from "@/lib/teoria/szukaj";
 import { CategoryModal } from "./CategoryModal";
+import { TheoryModal } from "./TheoryModal";
 
 type Props = {
   categories: CategoryRow[];
@@ -28,9 +31,11 @@ type Props = {
   teachers: TeacherRow[];
   /** podtematy z opracowaną teorią (okno „Teoria”) */
   noteIds: string[];
+  /** zapytanie z adresu, np. /roadmap?szukaj=join */
+  szukaj: string;
 };
 
-export function RoadmapView({ categories, subtopics, initialProgress, initialLinks, teachers, noteIds }: Props) {
+export function RoadmapView({ categories, subtopics, initialProgress, initialLinks, teachers, noteIds, szukaj }: Props) {
   const withNotes = useMemo(() => new Set(noteIds), [noteIds]);
   const [cls] = useSelectedClass();
   const { done, authors, status } = useRealtimeProgress(initialProgress);
@@ -38,6 +43,12 @@ export function RoadmapView({ categories, subtopics, initialProgress, initialLin
   const { bySubtopic } = useRealtimeLinks(initialLinks);
   const [openId, setOpenId] = useState<string | null>(null);
   const closeModal = useCallback(() => setOpenId(null), []);
+  const [teoria, setTeoria] = useState<{ id: string; title: string; szukane: string; sekcja: string } | null>(null);
+  const zamknijTeorie = useCallback(() => setTeoria(null), []);
+  const otworzTrafienie = useCallback(
+    (t: Trafienie, szukane: string) => setTeoria({ id: t.id, title: t.tytul, szukane, sekcja: t.sekcja }),
+    [],
+  );
 
   // Klasa wyznacza kwalifikację, a kwalifikacja — zestaw kategorii i podtematów.
   const qualification = CLASS_QUALIFICATION[cls];
@@ -61,6 +72,17 @@ export function RoadmapView({ categories, subtopics, initialProgress, initialLin
     return m;
   }, [subtopics]);
 
+  // awaryjnie, gdy serwer nie odda treści: szukamy w tytułach notatek obu kwalifikacji
+  const tytuly = useMemo(
+    () =>
+      categories.flatMap((c) =>
+        (byCategory.get(c.id) ?? [])
+          .filter((s) => withNotes.has(s.id))
+          .map((s) => ({ id: s.id, tytul: s.title, dzial: c.title, kwalifikacja: c.qualification, tresc: "" })),
+      ),
+    [categories, byCategory, withNotes],
+  );
+
   const totalDone = shownSubtopics.filter((s) => done.has(progressKey(cls, s.id))).length;
   const openIndex = shownCategories.findIndex((c) => c.id === openId);
   const openCategory = openIndex >= 0 ? shownCategories[openIndex] : undefined;
@@ -78,7 +100,9 @@ export function RoadmapView({ categories, subtopics, initialProgress, initialLin
         <p className="max-w-3xl text-sm leading-relaxed text-muted">
           {QUALIFICATION_FULL[qualification]}. Wybierz kategorię, aby zobaczyć podtematy i materiały.
         </p>
+      </section>
 
+      <SzukajTeorii poczatkowe={szukaj} tytuly={tytuly} onOtworz={otworzTrafienie} kwalifikacja={qualification}>
         <div className="card p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="section-title">Postęp klasy {cls}</h2>
@@ -86,63 +110,63 @@ export function RoadmapView({ categories, subtopics, initialProgress, initialLin
           </div>
           <ProgressBar value={totalDone} max={shownSubtopics.length} label="ukończone podtematy" />
         </div>
-      </section>
 
-      {shownCategories.length === 0 ? (
-        <p className="card p-6 text-muted">
-          Brak kategorii dla tej kwalifikacji. Zainicjuj bazę plikami z katalogu supabase/.
-        </p>
-      ) : (
-        <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {shownCategories.map((c, i) => {
-            const subs = byCategory.get(c.id) ?? [];
-            const n = subs.filter((s) => done.has(progressKey(cls, s.id))).length;
-            const complete = subs.length > 0 && n === subs.length;
-            const started = n > 0;
-            return (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  onClick={() => setOpenId(c.id)}
-                  className={`card-interactive group flex h-full w-full flex-col p-4 text-left ${
-                    complete ? "border-accent/30" : ""
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-md border font-mono text-xs font-semibold ${
-                        complete ? "border-accent/50 bg-accent/10 text-accent" : "border-line text-muted"
-                      }`}
-                    >
-                      {String(i + 1).padStart(2, "0")}
-                    </span>
-                    <span
-                      className={`chip ${
-                        complete ? "border-accent/40 text-accent" : started ? "border-accent2/30 text-accent2" : ""
-                      }`}
-                    >
-                      {complete ? "ukończone" : started ? "w trakcie" : "do zrobienia"}
-                    </span>
-                  </div>
-                  <h2 className="mt-3 font-semibold leading-snug transition-colors group-hover:text-accent">
-                    {c.title}
-                  </h2>
-                  <p className="mt-1 flex-1 text-sm leading-relaxed text-muted">{c.description}</p>
-                  <div className="mt-4 flex items-center gap-3">
-                    <div className="flex-1">
-                      <ProgressBar value={n} max={subs.length} size="sm" />
+        {shownCategories.length === 0 ? (
+          <p className="card p-6 text-muted">
+            Brak kategorii dla tej kwalifikacji. Zainicjuj bazę plikami z katalogu supabase/.
+          </p>
+        ) : (
+          <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {shownCategories.map((c, i) => {
+              const subs = byCategory.get(c.id) ?? [];
+              const n = subs.filter((s) => done.has(progressKey(cls, s.id))).length;
+              const complete = subs.length > 0 && n === subs.length;
+              const started = n > 0;
+              return (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenId(c.id)}
+                    className={`card-interactive group flex h-full w-full flex-col p-4 text-left ${
+                      complete ? "border-accent/30" : ""
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <span
+                        className={`flex h-7 w-7 items-center justify-center rounded-md border font-mono text-xs font-semibold ${
+                          complete ? "border-accent/50 bg-accent/10 text-accent" : "border-line text-muted"
+                        }`}
+                      >
+                        {String(i + 1).padStart(2, "0")}
+                      </span>
+                      <span
+                        className={`chip ${
+                          complete ? "border-accent/40 text-accent" : started ? "border-accent2/30 text-accent2" : ""
+                        }`}
+                      >
+                        {complete ? "ukończone" : started ? "w trakcie" : "do zrobienia"}
+                      </span>
                     </div>
-                    <span className="shrink-0 font-mono text-xs text-muted">
-                      {n}/{subs.length}
-                    </span>
-                    <ChevronRight size={15} className="shrink-0 text-muted transition-colors group-hover:text-accent" aria-hidden />
-                  </div>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      )}
+                    <h2 className="mt-3 font-semibold leading-snug transition-colors group-hover:text-accent">
+                      {c.title}
+                    </h2>
+                    <p className="mt-1 flex-1 text-sm leading-relaxed text-muted">{c.description}</p>
+                    <div className="mt-4 flex items-center gap-3">
+                      <div className="flex-1">
+                        <ProgressBar value={n} max={subs.length} size="sm" />
+                      </div>
+                      <span className="shrink-0 font-mono text-xs text-muted">
+                        {n}/{subs.length}
+                      </span>
+                      <ChevronRight size={15} className="shrink-0 text-muted transition-colors group-hover:text-accent" aria-hidden />
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </SzukajTeorii>
 
       {openCategory && (
         <CategoryModal
@@ -158,6 +182,16 @@ export function RoadmapView({ categories, subtopics, initialProgress, initialLin
           hasTheory={(id) => withNotes.has(id)}
           className={cls}
           onClose={closeModal}
+        />
+      )}
+
+      {teoria && (
+        <TheoryModal
+          subtopicId={teoria.id}
+          title={teoria.title}
+          onClose={zamknijTeorie}
+          szukane={teoria.szukane}
+          sekcja={teoria.sekcja}
         />
       )}
     </div>

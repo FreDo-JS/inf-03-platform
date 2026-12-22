@@ -19,6 +19,8 @@ type Props = {
   /** tytuły notatek do szukania awaryjnego, gdy serwer nie odpowie */
   tytuly: NotatkaWejscie[];
   onOtworz: (t: Trafienie, szukane: string) => void;
+  /** na mapie nauki: najpierw pokaż notatki kwalifikacji wybranej klasy */
+  kwalifikacja?: Kwalifikacja;
   /** reszta strony, widoczna, gdy pole jest puste */
   children: ReactNode;
 };
@@ -52,10 +54,13 @@ function ileNotatek(n: number): string {
 }
 
 /** Wyszukiwarka w treści notatek. Szuka serwer (/teoria/szukaj), a zapytanie zostaje w adresie, więc da się je wysłać klasie. */
-export function SzukajTeorii({ poczatkowe, tytuly, onOtworz, children }: Props) {
+export function SzukajTeorii({ poczatkowe, tytuly, onOtworz, kwalifikacja, children }: Props) {
   const [pole, setPole] = useState(poczatkowe);
   const [stan, setStan] = useState<Stan | null>(null);
-  const [filtr, setFiltr] = useState<Filtr>("wszystko");
+  const domyslny: Filtr = kwalifikacja ?? "wszystko";
+  const [filtr, setFiltr] = useState<Filtr>(domyslny);
+  // zmiana klasy na mapie zmienia kwalifikację
+  useEffect(() => setFiltr(domyslny), [domyslny]);
   const [widac, setWidac] = useState(NA_RAZ);
   const inputRef = useRef<HTMLInputElement>(null);
   const awaryjny = useMemo(() => zbudujIndeks(tytuly), [tytuly]);
@@ -96,7 +101,7 @@ export function SzukajTeorii({ poczatkowe, tytuly, onOtworz, children }: Props) 
 
   const wyczysc = () => {
     setPole("");
-    setFiltr("wszystko");
+    setFiltr(domyslny);
     inputRef.current?.focus();
   };
 
@@ -174,7 +179,7 @@ export function SzukajTeorii({ poczatkowe, tytuly, onOtworz, children }: Props) 
           </div>
 
           {stan?.tylkoTytuly && (
-            <p className="text-sm text-warn">Treść notatek chwilowo się nie wczytała. Szukam tylko w tytułach INF.03.</p>
+            <p className="text-sm text-warn">Treść notatek chwilowo się nie wczytała. Szukam tylko w tytułach notatek.</p>
           )}
           {stan && razem === 0 && (
             <p className="text-sm text-muted">
